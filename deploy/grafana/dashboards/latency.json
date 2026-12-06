@@ -1,0 +1,519 @@
+{
+  "uid": "linkgrade-latency",
+  "title": "Latency & Stability",
+  "tags": [
+    "linkgrade"
+  ],
+  "description": "Round-trip latency, loss and speed test context.",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "15s",
+  "links": [
+    {
+      "title": "Connection Overview",
+      "type": "link",
+      "url": "/d/linkgrade-connection",
+      "keepTime": true
+    },
+    {
+      "title": "Speed & Bandwidth",
+      "type": "link",
+      "url": "/d/linkgrade-speed",
+      "keepTime": true
+    },
+    {
+      "title": "Connectivity & Services",
+      "type": "link",
+      "url": "/d/linkgrade-services",
+      "keepTime": true
+    },
+    {
+      "title": "Monitoring System Health",
+      "type": "link",
+      "url": "/d/linkgrade-health",
+      "keepTime": true
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "name": "Speed tests",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "linkgrade-prometheus"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "#9980ff",
+        "titleFormat": "Speed test completed",
+        "tagKeys": "provider",
+        "target": {
+          "expr": "count_over_time(linkgrade_speed_attempt_event{outcome=\"success\"}[$__interval]) > 0",
+          "interval": "5s",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        }
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "target",
+        "label": "ICMP target",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "linkgrade-prometheus"
+        },
+        "definition": "label_values(up{probe_type=\"icmp\"}, instance)",
+        "query": {
+          "query": "label_values(up{probe_type=\"icmp\"}, instance)",
+          "refId": "VariableQuery"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "ICMP round-trip time",
+      "type": "timeseries",
+      "description": "Successful echo reply round-trip time by target.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "probe_icmp_duration_seconds{phase=\"rtt\",instance=~\"${target:regex}\"} and on(job,instance) (linkgrade:probe_success == 1)",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 1
+    },
+    {
+      "title": "Gateway vs public ICMP",
+      "type": "timeseries",
+      "description": "Compare the LAN router with external reachability targets.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 0
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "probe_icmp_duration_seconds{phase=\"rtt\",instance=~\"${target:regex}\",role=~\"gateway|internet\"} and on(job,instance) (linkgrade:probe_success == 1)",
+          "legendFormat": "{{role}} · {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 2
+    },
+    {
+      "title": "Probe packet loss",
+      "type": "timeseries",
+      "description": "Fraction of collected ICMP probes that failed in the rolling interval. Each probe sends one echo request.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "1 - avg_over_time(probe_success{probe_type=\"icmp\",instance=~\"${target:regex}\"}[$__rate_interval])",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 3
+    },
+    {
+      "title": "Latency percentiles",
+      "type": "timeseries",
+      "description": "Rolling p50, p95 and p99 across successful samples only.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 8
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.5, (probe_icmp_duration_seconds{phase=\"rtt\",instance=~\"${target:regex}\"} and on(job,instance) (linkgrade:probe_success == 1))[$__rate_interval:2s])",
+          "legendFormat": "{{instance}} p50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "quantile_over_time(0.95, (probe_icmp_duration_seconds{phase=\"rtt\",instance=~\"${target:regex}\"} and on(job,instance) (linkgrade:probe_success == 1))[$__rate_interval:2s])",
+          "legendFormat": "{{instance}} p95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        },
+        {
+          "expr": "quantile_over_time(0.99, (probe_icmp_duration_seconds{phase=\"rtt\",instance=~\"${target:regex}\"} and on(job,instance) (linkgrade:probe_success == 1))[$__rate_interval:2s])",
+          "legendFormat": "{{instance}} p99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "C"
+        }
+      ],
+      "id": 4
+    },
+    {
+      "title": "Latency distribution",
+      "type": "histogram",
+      "description": "Distribution of successful echo round-trip time observations in the selected range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 16
+      },
+      "options": {},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "probe_icmp_duration_seconds{phase=\"rtt\",instance=~\"${target:regex}\"} and on(job,instance) (linkgrade:probe_success == 1)",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 5
+    },
+    {
+      "title": "Idle speed test jitter",
+      "type": "timeseries",
+      "description": "Jitter measured before transfers by the speed test provider.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 16
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "linkgrade_speed_idle_jitter_seconds",
+          "legendFormat": "{{provider}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 6
+    },
+    {
+      "title": "Speed test latency",
+      "type": "timeseries",
+      "description": "Idle latency is measured before transfers. Loaded series appear only if a provider emits a loaded measurement.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 24,
+        "h": 8,
+        "x": 0,
+        "y": 24
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "linkgrade_speed_idle_latency_seconds",
+          "legendFormat": "{{provider}} idle",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "linkgrade_speed_loaded_latency_seconds",
+          "legendFormat": "{{provider}} loaded",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        }
+      ],
+      "id": 7
+    }
+  ]
+}

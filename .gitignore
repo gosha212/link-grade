@@ -1,0 +1,4 @@
+.env
+/linkgrade
+*.test
+.DS_Store

@@ -1,0 +1,716 @@
+{
+  "uid": "linkgrade-speed",
+  "title": "Speed & Bandwidth",
+  "tags": [
+    "linkgrade"
+  ],
+  "description": "Speed test throughput, execution outcomes and reported payload traffic.",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "15s",
+  "links": [
+    {
+      "title": "Connection Overview",
+      "type": "link",
+      "url": "/d/linkgrade-connection",
+      "keepTime": true
+    },
+    {
+      "title": "Latency & Stability",
+      "type": "link",
+      "url": "/d/linkgrade-latency",
+      "keepTime": true
+    },
+    {
+      "title": "Connectivity & Services",
+      "type": "link",
+      "url": "/d/linkgrade-services",
+      "keepTime": true
+    },
+    {
+      "title": "Monitoring System Health",
+      "type": "link",
+      "url": "/d/linkgrade-health",
+      "keepTime": true
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "provider",
+        "label": "Provider",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "linkgrade-prometheus"
+        },
+        "definition": "label_values(linkgrade_speed_attempts_total, provider)",
+        "query": {
+          "query": "label_values(linkgrade_speed_attempts_total, provider)",
+          "refId": "VariableQuery"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "server",
+        "label": "Server",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "linkgrade-prometheus"
+        },
+        "definition": "label_values(linkgrade_speed_sample_bits_per_second, server)",
+        "query": {
+          "query": "label_values(linkgrade_speed_sample_bits_per_second, server)",
+          "refId": "VariableQuery"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "Download and upload history",
+      "type": "timeseries",
+      "description": "Points are successful test results. Reference lines show your configured ISP rates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 24,
+        "h": 8,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "always"
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\"}[$__range]",
+          "legendFormat": "{{direction}} · {{server}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "linkgrade_isp_expected_bits_per_second",
+          "legendFormat": "{{direction}} plan",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        }
+      ],
+      "id": 1
+    },
+    {
+      "title": "Download statistics",
+      "type": "stat",
+      "description": "Selected-range statistics across individual successful results, per server.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 6,
+        "x": 0,
+        "y": 8
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "value",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "min_over_time(linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"download\"}[$__range])",
+          "legendFormat": "{{server}} min",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "quantile_over_time(0.5, linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"download\"}[$__range])",
+          "legendFormat": "{{server}} median",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        },
+        {
+          "expr": "quantile_over_time(0.95, linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"download\"}[$__range])",
+          "legendFormat": "{{server}} p95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "C"
+        },
+        {
+          "expr": "quantile_over_time(0.99, linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"download\"}[$__range])",
+          "legendFormat": "{{server}} p99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "D"
+        },
+        {
+          "expr": "max_over_time(linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"download\"}[$__range])",
+          "legendFormat": "{{server}} max",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "E"
+        }
+      ],
+      "id": 2
+    },
+    {
+      "title": "Upload statistics",
+      "type": "stat",
+      "description": "Selected-range statistics across individual successful results, per server.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 6,
+        "x": 12,
+        "y": 8
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "value",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "min_over_time(linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"upload\"}[$__range])",
+          "legendFormat": "{{server}} min",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "quantile_over_time(0.5, linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"upload\"}[$__range])",
+          "legendFormat": "{{server}} median",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        },
+        {
+          "expr": "quantile_over_time(0.95, linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"upload\"}[$__range])",
+          "legendFormat": "{{server}} p95",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "C"
+        },
+        {
+          "expr": "quantile_over_time(0.99, linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"upload\"}[$__range])",
+          "legendFormat": "{{server}} p99",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "D"
+        },
+        {
+          "expr": "max_over_time(linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"upload\"}[$__range])",
+          "legendFormat": "{{server}} max",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "E"
+        }
+      ],
+      "id": 3
+    },
+    {
+      "title": "Mean throughput by hour (UTC)",
+      "type": "barchart",
+      "description": "Mean of successful tests for the selected providers and servers, grouped by UTC completion hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 16,
+        "h": 8,
+        "x": 0,
+        "y": 14
+      },
+      "options": {
+        "xField": "hour"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by(hour) (sum_over_time(linkgrade_speed_hourly_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"download\"}[$__range])) / sum by(hour) (count_over_time(linkgrade_speed_hourly_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"download\"}[$__range]))",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "table",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by(hour) (sum_over_time(linkgrade_speed_hourly_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"upload\"}[$__range])) / sum by(hour) (count_over_time(linkgrade_speed_hourly_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\",direction=\"upload\"}[$__range]))",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "table",
+          "refId": "B"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "hour",
+            "mode": "outerTabular"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Time 1": true,
+              "Time 2": true
+            },
+            "renameByName": {
+              "Value #A": "Download",
+              "Value #B": "Upload"
+            }
+          }
+        }
+      ],
+      "id": 4
+    },
+    {
+      "title": "Speed test payload",
+      "type": "stat",
+      "description": "Sum of engine-reported payload in successful tests for the period. Failed tests and protocol overhead are uncounted.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 14
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "value",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by(direction) (sum_over_time(linkgrade_speed_sample_payload_bytes{provider=~\"${provider:regex}\",server=~\"${server:regex}\"}[$__range]))",
+          "legendFormat": "{{direction}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 5
+    },
+    {
+      "title": "Failed speed tests",
+      "type": "timeseries",
+      "description": "Observed errors, timeouts and cancellations in each display interval.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 22
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "count_over_time(linkgrade_speed_attempt_event{provider=~\"${provider:regex}\",outcome!=\"success\"}[$__interval])",
+          "legendFormat": "{{provider}} · {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 6
+    },
+    {
+      "title": "Speed test payload over time",
+      "type": "timeseries",
+      "description": "Download and upload payload reported by successful tests.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 22
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum by(direction) (sum_over_time(linkgrade_speed_sample_payload_bytes{provider=~\"${provider:regex}\",server=~\"${server:regex}\"}[$__interval]))",
+          "legendFormat": "{{direction}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 7
+    },
+    {
+      "title": "Speed test history",
+      "type": "table",
+      "description": "Successful tests by completion time, direction, provider and server.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 24,
+        "h": 10,
+        "x": 0,
+        "y": 30
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Time",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "linkgrade_speed_sample_bits_per_second{provider=~\"${provider:regex}\",server=~\"${server:regex}\"}[$__range]",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "table",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "__name__": true,
+              "instance": true,
+              "job": true
+            },
+            "renameByName": {
+              "Value": "Throughput",
+              "Value #A": "Throughput",
+              "provider": "Provider",
+              "server": "Server",
+              "server_url": "Server URL",
+              "direction": "Direction"
+            }
+          }
+        }
+      ],
+      "id": 8
+    }
+  ]
+}

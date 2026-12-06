@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "name": "Local fixture",
+    "server": "http://fixture:8000/",
+    "dlURL": "download",
+    "ulURL": "empty",
+    "pingURL": "empty",
+    "getIpURL": "ip"
+  }
+]

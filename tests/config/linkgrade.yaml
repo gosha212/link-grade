@@ -1,0 +1,25 @@
+isp:
+  expected_download_mbps: 150
+  expected_upload_mbps: 30
+features:
+  gateway: false
+measurements:
+  icmp: {interval: 2s, timeout: 1s}
+  dns: {interval: 2s, timeout: 1s}
+  http: {interval: 2s, timeout: 1s}
+  tcp: {interval: 2s, timeout: 1s}
+  host: {interval: 3s, timeout: 2s}
+speed:
+  provider: mock
+  interval: 10m
+  timeout: 5s
+storage:
+  retention: 2d
+  max_size: 512MB
+targets:
+  - {name: fixture-ping, type: icmp, address: fixture}
+  - {name: fixture-dns, type: dns, address: "fixture:5353", query_name: example.test.}
+  - {name: fixture-http, type: http, address: "http://fixture:8000/status", internet: true}
+  - {name: fixture-https, type: https, address: "https://fixture:8443/status"}
+  - {name: fixture-second, type: http, address: "http://fixture-two:8000/status", internet: true}
+  - {name: fixture-tcp, type: tcp, address: "fixture:8000"}

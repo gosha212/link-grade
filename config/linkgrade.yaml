@@ -1,0 +1,48 @@
+# Omitted fields use these defaults. An explicit [] replaces the target list.
+isp:
+  expected_download_mbps: 0 # Supply your plan rate. 0 leaves the baseline unset.
+  expected_upload_mbps: 0
+
+features:
+  gateway: true
+  network: true
+  host: true
+  speed: true
+
+gateway:
+  address: auto # Native Linux host default route, or an explicit LAN router IP.
+
+measurements:
+  icmp: {interval: 2s, timeout: 1s}
+  dns: {interval: 30s, timeout: 5s}
+  http: {interval: 30s, timeout: 5s} # Also applies to HTTPS.
+  tcp: {interval: 30s, timeout: 5s}
+  host: {interval: 15s, timeout: 5s}
+
+speed:
+  provider: librespeed # librespeed or mock
+  interval: 60m
+  timeout: 2m
+  run_on_start: false
+  server_id: 0 # Auto-select one server, or use a positive LibreSpeed ID.
+  server_list_url: "" # Optional LibreSpeed JSON list URL.
+  server_list_file: "" # Optional file inside /config, e.g. /config/servers.json.
+
+storage:
+  retention: 30d
+  max_size: 4GB
+
+logging:
+  level: info # debug, info, warn, error
+  format: json # json or text
+
+# Count only independent public destinations toward internet status.
+targets:
+  - {name: cloudflare, type: icmp, address: 1.1.1.1, internet: true}
+  - {name: google, type: icmp, address: 8.8.8.8, internet: true}
+  - {name: quad9, type: icmp, address: 9.9.9.9, internet: true}
+  - {name: cloudflare-dns, type: dns, address: "1.1.1.1:53", query_name: example.com., query_type: A}
+  - {name: google-dns, type: dns, address: "8.8.8.8:53", query_name: example.com., query_type: A}
+  - {name: quad9-dns, type: dns, address: "9.9.9.9:53", query_name: example.com., query_type: A}
+  - {name: google-https, type: https, address: "https://www.google.com/", internet: true}
+  - {name: github-https, type: https, address: "https://github.com/", internet: true}

@@ -1,0 +1,153 @@
+name: linkgrade
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: ${LINKGRADE_LOG_MAX_SIZE:-10m}
+    max-file: ${LINKGRADE_LOG_MAX_FILES:-3}
+
+x-service: &service
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: *logging
+
+x-app: &app
+  image: linkgrade-local:0.1.0
+  build: .
+  read_only: true
+
+services:
+  configure:
+    <<: [*app, *service]
+    restart: "no"
+    user: "0:0"
+    network_mode: none
+    command: [render]
+    volumes:
+      - ${LINKGRADE_CONFIG_DIR:-./config}:/config:ro
+      - /proc:/host/proc:ro
+      - generated:/generated
+      - grafana-bootstrap:/secrets
+
+  linkgrade:
+    <<: [*app, *service]
+    command: [serve]
+    volumes:
+      - ${LINKGRADE_CONFIG_DIR:-./config}:/config:ro
+      - /proc:/host/proc:ro
+    depends_on:
+      configure:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, linkgrade, health]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+
+  blackbox:
+    <<: *service
+    image: prom/blackbox-exporter:v0.30.0
+    read_only: true
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    command: [--config.file=/generated/blackbox.yaml, --log.format=json]
+    volumes:
+      - generated:/generated:ro
+    depends_on:
+      configure:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9115/-/healthy"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+
+  node:
+    <<: *service
+    image: prom/node-exporter:v1.13.1
+    read_only: true
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+      - --path.udev.data=/host/root/run/udev/data
+      - --no-collector.netdev
+      - --no-collector.netclass
+      - --no-collector.netstat
+      - --no-collector.softnet
+      - --no-collector.sockstat
+      - --no-collector.arp
+      - --no-collector.conntrack
+      - --no-collector.udp_queues
+      - --no-collector.uname
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker|var/lib/containers)(/|$$)
+      - --log.format=json
+    volumes:
+      - /:/host/root:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9100/"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v3.12.0
+    read_only: true
+    command:
+      - --config.file=/generated/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --log.format=json
+    volumes:
+      - generated:/generated:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      configure:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+
+  grafana:
+    <<: *service
+    image: grafana/grafana:12.4.3
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/linkgrade/admin-password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PUBLIC_KEY_RETRIEVAL_DISABLED: "true"
+      GF_LOG_MODE: console
+      GF_LOG_CONSOLE_FORMAT: json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/linkgrade/dashboards/connection.json
+    ports:
+      - "${LINKGRADE_BIND_ADDRESS:-127.0.0.1}:${LINKGRADE_PORT:-3000}:3000"
+    volumes:
+      - grafana-bootstrap:/run/linkgrade:ro
+      - grafana-data:/var/lib/grafana
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/linkgrade/dashboards:ro
+    depends_on:
+      configure:
+        condition: service_completed_successfully
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+
+volumes:
+  generated:
+  prometheus-data:
+  grafana-data:
+  grafana-bootstrap:

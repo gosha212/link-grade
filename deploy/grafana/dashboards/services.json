@@ -1,0 +1,675 @@
+{
+  "uid": "linkgrade-services",
+  "title": "Connectivity & Services",
+  "tags": [
+    "linkgrade"
+  ],
+  "description": "Availability and response performance for configured DNS, HTTP, HTTPS and TCP endpoints.",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "15s",
+  "links": [
+    {
+      "title": "Connection Overview",
+      "type": "link",
+      "url": "/d/linkgrade-connection",
+      "keepTime": true
+    },
+    {
+      "title": "Speed & Bandwidth",
+      "type": "link",
+      "url": "/d/linkgrade-speed",
+      "keepTime": true
+    },
+    {
+      "title": "Latency & Stability",
+      "type": "link",
+      "url": "/d/linkgrade-latency",
+      "keepTime": true
+    },
+    {
+      "title": "Monitoring System Health",
+      "type": "link",
+      "url": "/d/linkgrade-health",
+      "keepTime": true
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "target",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "linkgrade-prometheus"
+        },
+        "definition": "label_values(up{probe_type=~\"dns|http|https|tcp\"}, instance)",
+        "query": {
+          "query": "label_values(up{probe_type=~\"dns|http|https|tcp\"}, instance)",
+          "refId": "VariableQuery"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "Current reachability",
+      "type": "table",
+      "description": "A scrape failure is different from a measured probe failure.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 10,
+        "h": 7,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Service",
+            "desc": false
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No data",
+                  "color": "gray"
+                },
+                "-1": {
+                  "text": "Scrape failed",
+                  "color": "orange"
+                },
+                "0": {
+                  "text": "Probe failed",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Available",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              },
+              {
+                "value": -1,
+                "color": "orange"
+              },
+              {
+                "value": 0,
+                "color": "red"
+              },
+              {
+                "value": 1,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "linkgrade:service_status{probe_type=~\"dns|http|https|tcp\",instance=~\"${target:regex}\"}",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "table",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "job": true,
+              "role": true,
+              "target": true
+            },
+            "renameByName": {
+              "instance": "Service",
+              "probe_type": "Type",
+              "Value": "Status",
+              "Value #A": "Status"
+            }
+          }
+        }
+      ],
+      "id": 1
+    },
+    {
+      "title": "Availability timeline",
+      "type": "state-timeline",
+      "description": "Service availability, failures and scrape errors over time.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 14,
+        "h": 7,
+        "x": 10,
+        "y": 0
+      },
+      "options": {
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "showValue": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No data",
+                  "color": "gray"
+                },
+                "-1": {
+                  "text": "Scrape failed",
+                  "color": "orange"
+                },
+                "0": {
+                  "text": "Offline",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Online",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              },
+              {
+                "value": -1,
+                "color": "orange"
+              },
+              {
+                "value": 0,
+                "color": "red"
+              },
+              {
+                "value": 1,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "linkgrade:service_status{probe_type=~\"dns|http|https|tcp\",instance=~\"${target:regex}\"}",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 2
+    },
+    {
+      "title": "Historical availability",
+      "type": "timeseries",
+      "description": "Share of observed probes that succeeded in a rolling window. Missing scrapes are excluded.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 7
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "avg_over_time(probe_success{probe_type=~\"dns|http|https|tcp\",instance=~\"${target:regex}\"}[$__rate_interval])",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 3
+    },
+    {
+      "title": "DNS request time",
+      "type": "timeseries",
+      "description": "Time taken by successful DNS queries.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 7
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "probe_dns_duration_seconds{phase=\"request\",instance=~\"${target:regex}\"} and on(job,instance) (linkgrade:probe_success == 1)",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 4
+    },
+    {
+      "title": "HTTP and HTTPS response time",
+      "type": "timeseries",
+      "description": "Total probe duration when a response was received, including unsuccessful HTTP statuses.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 15
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "probe_duration_seconds{probe_type=~\"http|https\",instance=~\"${target:regex}\"} and on(job,instance) (probe_http_status_code{instance=~\"${target:regex}\"} > 0)",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 5
+    },
+    {
+      "title": "TLS handshake time",
+      "type": "timeseries",
+      "description": "Measured HTTPS TLS phases; plain HTTP and missing TLS timing are omitted.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 15
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "probe_http_duration_seconds{phase=\"tls\",instance=~\"${target:regex}\"} > 0",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 6
+    },
+    {
+      "title": "HTTP response codes",
+      "type": "timeseries",
+      "description": "HTTP status observed by the exporter. A connection without a response has no status.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 23
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "probe_http_status_code{instance=~\"${target:regex}\"} > 0",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 7
+    },
+    {
+      "title": "TLS certificate expires in",
+      "type": "stat",
+      "description": "Time remaining for the earliest presented certificate in the TLS chain.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 4,
+        "x": 12,
+        "y": 23
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "value",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "probe_ssl_earliest_cert_expiry{instance=~\"${target:regex}\"} - time()",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 8
+    },
+    {
+      "title": "TCP connection time",
+      "type": "timeseries",
+      "description": "Total measured duration of successful TCP reachability probes, including lookup when applicable.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 24,
+        "h": 8,
+        "x": 0,
+        "y": 31
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "probe_duration_seconds{probe_type=\"tcp\",instance=~\"${target:regex}\"} and on(job,instance) (linkgrade:probe_success == 1)",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 9
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+# Link Grade architecture
+
+## Implementation plan
+
+1. Pin the Compose images and LibreSpeed CLI, and verify their Linux ARM64 and AMD64 artifacts.
+2. Implement YAML validation and render the probe modules, scrape jobs and connectivity rules from that configuration.
+3. Implement the Go speed runner and host interface counter reader, then provision the Prometheus datasource and five Grafana dashboards.
+4. Exercise the stack against local fixtures, verify the dashboards' queries and check that data survives container recreation.
+5. Use the Raspberry Pi checklist in [README.md](README.md) to validate the physical LAN route, sensors and sustained load during deployment.
+
+## Components and data flow
+
+```mermaid
+flowchart LR
+    yaml["config/linkgrade.yaml"] --> init["Go configure job"]
+    yaml --> app["Go speed collector and host network counters"]
+    init --> generated["Generated scrape jobs, probe modules and rules"]
+    init --> password["Grafana bootstrap password volume"]
+    generated --> prom["Prometheus"]
+    generated --> blackbox["Blackbox Exporter"]
+    prom -->|scrape and request probes| blackbox
+    blackbox --> targets["LAN gateway and configured network targets"]
+    prom -->|scrape| app
+    prom -->|scrape| node["Node Exporter"]
+    node --> host["Linux procfs, sysfs and filesystems"]
+    app -->|read interface counters| host
+    app -->|run and parse| speed["LibreSpeed CLI or mock provider"]
+    prom --> data["Prometheus data volume"]
+    grafana["Grafana"] -->|query| prom
+    password --> grafana
+    grafana --> users["Grafana data volume"]
+```
+
+Compose starts the one-shot configure job before the collector, Prometheus and Blackbox Exporter. The job validates the shared YAML and writes each generated file atomically to the `generated` volume. The Go service reads the same operator configuration. Disabled network features generate no corresponding scrape jobs. Disabling the host feature skips Node Exporter scrapes and host network collection. Existing exporter processes remain available on the internal Compose network. Grafana provisions the five dashboards under the Link Grade folder.
+
+The configure container has no network access. It resolves an automatic gateway from the host PID 1 routing table, where Linux stores the default route for the host network namespace. It excludes conventional Docker bridge interfaces, skips known VM kernels and reports discovery failures in its logs. Use an explicit gateway address for setups with several routing tables, tunnels or a custom bridge configuration. The speed service reads host interface counters from the same host namespace via procfs. Node Exporter supplies CPU, memory, disk, uptime and sensors using the host procfs, sysfs and filesystem mounts.
+
+## Probe and availability semantics
+
+Prometheus scrapes Blackbox Exporter at the configured interval for each target and passes its module and address. Each probe has a stable `instance` label from the configured target name, plus `target`, `probe_type` and `role` labels. Grafana discovers targets from those labels. An HTTPS probe verifies TLS and requires a 2xx status, with a 2 MB response-body read limit. The DNS probe sends the configured question over UDP and requires a NOERROR response. ICMP loss counts failed single echo requests over the selected interval. ICMP latency graphs use successful round-trip measurements.
+
+The recording rules combine `probe_success` and the corresponding `up` to keep monitored-service errors separate from collection errors. Any successful tagged public probe is evidence of internet reachability. If every configured public probe returns failure and there are at least two independent destinations, the internet status is offline. A failed scrape can prevent an outage decision. The availability denominator contains measured online and offline states. Prometheus downtime leaves gaps in the timeline.
+
+## Speed collector
+
+The provider interface accepts a Go context and returns normalized throughput, server identity and optional measurements. LibreSpeed produces Mbps, milliseconds and bytes in its JSON report. Link Grade converts to decimal bits per second, seconds and bytes. Optional values are pointers so an observed zero differs from an absent metric. The collector disables LibreSpeed telemetry and uses the CLI's non-ICMP pre-transfer latency phase. Current providers supply idle latency and jitter. Loaded latency is supported by the result model when a provider measures it.
+
+Periodic and manual triggers share one runner. It reserves the execution slot before starting a test, passes a deadline into the provider and cancels active commands at shutdown. A scheduled tick during an active test is skipped. Test failures update attempts and outcomes while preserving the last successful observation in the running collector.
+
+Prometheus scrapes current gauges for the latest result, attempt timestamps, freshness, counters and provider/server identity. Timestamped result series store one sample per observed result at its completion time so Grafana can compute quantiles and payload sums without re-counting the last result on every scrape. The last result and counters live in memory and reset with the Go process. Prometheus retains successfully scraped observations, and Grafana can use that history after a restart. A result can be missed if it is superseded before a successful scrape, such as repeated immediate mock runs or a collector restart during an extended scrape outage. The default five-second collector scrape interval is shorter than a normal LibreSpeed run.
+
+## Versions and platform verification
+
+| Dependency | Version |
+| --- | --- |
+| Go Docker builder | `golang:1.26.4-alpine3.23` |
+| Go YAML | `go.yaml.in/yaml/v2 v2.4.2` |
+| Runtime image | `alpine:3.23.2` |
+| LibreSpeed CLI | `v1.0.15` |
+| Prometheus | `prom/prometheus:v3.12.0` |
+| Blackbox Exporter | `prom/blackbox-exporter:v0.30.0` |
+| Node Exporter | `prom/node-exporter:v1.13.1` |
+| Grafana | `grafana/grafana:12.4.3` |
+
+The Docker image manifests include Linux ARM64 and AMD64. The Dockerfile cross-compiles the Go service and checks the SHA-256 of the LibreSpeed release archive for the target architecture. The local Compose test runs on Linux ARM64 under Docker Desktop. The AMD64 image builds and the CLI starts under emulation. Native Raspberry Pi routing, sensors and sustained performance require validation on hardware. [LibreSpeed CLI release assets](https://github.com/librespeed/speedtest-cli/releases/expanded_assets/v1.0.15)

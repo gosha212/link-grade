@@ -1,0 +1,808 @@
+{
+  "uid": "linkgrade-health",
+  "title": "Monitoring System Health",
+  "tags": [
+    "linkgrade"
+  ],
+  "description": "Host resource use and observability pipeline health.",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "15s",
+  "links": [
+    {
+      "title": "Connection Overview",
+      "type": "link",
+      "url": "/d/linkgrade-connection",
+      "keepTime": true
+    },
+    {
+      "title": "Speed & Bandwidth",
+      "type": "link",
+      "url": "/d/linkgrade-speed",
+      "keepTime": true
+    },
+    {
+      "title": "Latency & Stability",
+      "type": "link",
+      "url": "/d/linkgrade-latency",
+      "keepTime": true
+    },
+    {
+      "title": "Connectivity & Services",
+      "type": "link",
+      "url": "/d/linkgrade-services",
+      "keepTime": true
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "device",
+        "label": "Interface",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "linkgrade-prometheus"
+        },
+        "definition": "label_values(linkgrade_host_network_receive_bytes_total, device)",
+        "query": {
+          "query": "label_values(linkgrade_host_network_receive_bytes_total, device)",
+          "refId": "VariableQuery"
+        },
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "Collector status",
+      "type": "state-timeline",
+      "description": "Prometheus scrape health by collector. Disabled host monitoring removes the Node Exporter and host network scrapes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 16,
+        "h": 5,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "showValue": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No data",
+                  "color": "gray"
+                },
+                "-1": {
+                  "text": "Scrape failed",
+                  "color": "orange"
+                },
+                "0": {
+                  "text": "Offline",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Online",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              },
+              {
+                "value": -1,
+                "color": "orange"
+              },
+              {
+                "value": 0,
+                "color": "red"
+              },
+              {
+                "value": 1,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "up{job=~\"prometheus|linkgrade|blackbox|node|host-network\"}",
+          "legendFormat": "{{job}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 1
+    },
+    {
+      "title": "System uptime",
+      "type": "stat",
+      "description": "Time since the Linux host booted.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 8,
+        "h": 4,
+        "x": 16,
+        "y": 0
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "value",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "time() - node_boot_time_seconds",
+          "legendFormat": "Host uptime",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 2
+    },
+    {
+      "title": "CPU and memory utilization",
+      "type": "timeseries",
+      "description": "Non-idle CPU and memory in use.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 5
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "1 - avg by(instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval]))",
+          "legendFormat": "CPU",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes",
+          "legendFormat": "RAM",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        }
+      ],
+      "id": 3
+    },
+    {
+      "title": "Disk utilization",
+      "type": "timeseries",
+      "description": "Used storage on host filesystems with nonzero capacity.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 5
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "(1 - node_filesystem_avail_bytes / node_filesystem_size_bytes) and (node_filesystem_size_bytes > 0)",
+          "legendFormat": "{{mountpoint}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 4
+    },
+    {
+      "title": "Host temperatures",
+      "type": "timeseries",
+      "description": "Thermal zones and hardware sensors reported by the host.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 13
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "node_thermal_zone_temp",
+          "legendFormat": "{{type}} · {{zone}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "node_hwmon_temp_celsius",
+          "legendFormat": "{{chip}} · {{sensor}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        }
+      ],
+      "id": 5
+    },
+    {
+      "title": "Host network throughput",
+      "type": "timeseries",
+      "description": "Traffic per Linux host interface, excluding loopback and Docker bridges.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 13
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "8 * rate(linkgrade_host_network_receive_bytes_total{device=~\"${device:regex}\",device!~\"lo|docker.*|veth.*|br-.*\"}[$__rate_interval])",
+          "legendFormat": "{{device}} RX",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "8 * rate(linkgrade_host_network_transmit_bytes_total{device=~\"${device:regex}\",device!~\"lo|docker.*|veth.*|br-.*\"}[$__rate_interval])",
+          "legendFormat": "{{device}} TX",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        }
+      ],
+      "id": 6
+    },
+    {
+      "title": "Prometheus storage",
+      "type": "timeseries",
+      "description": "On-disk blocks, WAL and head chunks, when reported by this Prometheus version.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 21
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "prometheus_tsdb_storage_blocks_bytes",
+          "legendFormat": "Blocks",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "prometheus_tsdb_wal_storage_size_bytes",
+          "legendFormat": "Write-ahead log",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        },
+        {
+          "expr": "prometheus_tsdb_head_chunks_storage_size_bytes",
+          "legendFormat": "Head chunks",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "C"
+        }
+      ],
+      "id": 7
+    },
+    {
+      "title": "Failed scrapes",
+      "type": "timeseries",
+      "description": "Number of currently failed scrapes by collector or probe protocol.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 21
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "count by(job) (up{probe_type=\"\"} == 0)",
+          "legendFormat": "{{job}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "count by(probe_type) (up{probe_type!=\"\"} == 0)",
+          "legendFormat": "{{probe_type}} probes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        }
+      ],
+      "id": 8
+    },
+    {
+      "title": "Measurement freshness",
+      "type": "timeseries",
+      "description": "Age of the latest observed result. A failed target probe still produces a result.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 29
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "time() - timestamp(probe_success) and on(job,instance) (linkgrade:probe_success >= 0)",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        },
+        {
+          "expr": "time() - linkgrade_speed_last_success_timestamp_seconds",
+          "legendFormat": "{{provider}} successful speed test",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
+        }
+      ],
+      "id": 9
+    },
+    {
+      "title": "Host network metrics",
+      "type": "stat",
+      "description": "Whether the collector could read Linux host interface counters.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 4,
+        "x": 12,
+        "y": 29
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "value",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-2": {
+                  "text": "No data",
+                  "color": "gray"
+                },
+                "-1": {
+                  "text": "Scrape failed",
+                  "color": "orange"
+                },
+                "0": {
+                  "text": "Offline",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Online",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              },
+              {
+                "value": -1,
+                "color": "orange"
+              },
+              {
+                "value": 0,
+                "color": "red"
+              },
+              {
+                "value": 1,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "linkgrade_host_network_up",
+          "legendFormat": "Host interface counters",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 10
+    }
+  ]
+}

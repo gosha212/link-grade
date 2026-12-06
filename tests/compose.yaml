@@ -1,0 +1,19 @@
+services:
+  fixture:
+    image: python:3.13.11-alpine3.23
+    command: [python3, /fixture/fixture.py]
+    read_only: true
+    user: "${LINKGRADE_SMOKE_UID:?Set by the smoke test}:${LINKGRADE_SMOKE_GID:?Set by the smoke test}"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./tests/fixture.py:/fixture/fixture.py:ro
+      - ${LINKGRADE_SMOKE_TLS_DIR:?Set by the smoke test}:/tls:ro
+    networks:
+      default:
+        aliases: [fixture-two]
+  blackbox:
+    environment:
+      SSL_CERT_FILE: /tls/cert.pem
+    volumes:
+      - ${LINKGRADE_SMOKE_TLS_DIR:?Set by the smoke test}:/tls:ro
