@@ -125,7 +125,7 @@ def dashboard(key, description, panels, variables=(), *, annotations=(), period=
 EXPECTED = "linkgrade_isp_expected_bits_per_second"
 SAMPLE = "linkgrade_speed_sample_bits_per_second"
 EVENT = "linkgrade_speed_attempt_event"
-LATEST_SPEED_TEST = "max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range])"
+LATEST_SPEED_TEST = "max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range]) and on(provider) linkgrade_speed_ready"
 FRESHNESS = f"time() - max({LATEST_SPEED_TEST})"
 RTT = "probe_icmp_duration_seconds"
 AVAILABLE = "linkgrade:internet_available"
@@ -160,10 +160,9 @@ def connection():
         match = f'direction="{direction}"'
         speed_stats.append(stat(
             direction.capitalize(), "bps",
-            "Most recent successful test. After a collector restart, history within the selected range is used.",
+            "Most recent successful test for the configured provider. After a restart, history for that provider within the selected range is used.",
             query(f'{selector(MEASURED_SPEED, match)} or on(direction) (last_over_time({selector(SAMPLE, match)}[$__range]) and on(provider,server,server_url,server_id,server_address) topk(1, {LATEST_SPEED_TEST}))',
-                  "Measured", instant=True),
-            query(selector(EXPECTED, match), "ISP plan", instant=True),
+                  "Measured · {{provider}}", instant=True),
         ))
     return dashboard("connection", "Connectivity and recent ISP performance at a glance.", [
         status(stat("Internet status", "none", "Any successful internet probe is online. Offline requires failures from all configured internet probes, with at least two independent hosts. Collector errors are shown separately.",
@@ -173,10 +172,10 @@ def connection():
         *speed_stats,
         status(panel("Connection timeline", "state-timeline", "none", "Recorded connection state. Gaps can occur while Prometheus is stopped.",
                      query(FRESH_STATUS, "Internet"), width=24, height=5)),
-        show_samples(series("Throughput vs ISP plan", "bps", "Each point is a speed test. Reference lines represent the configured ISP plan.",
-                            query(f"{SAMPLE}[$__range]", "{{direction}} · {{server}}", instant=True),
+        show_samples(series("Throughput vs ISP plan", "bps", "Each point is a historical speed test labeled with its provider. Reference lines represent the configured ISP plan.",
+                            query(f"{SAMPLE}[$__range]", "{{direction}} · {{provider}} · {{server}}", instant=True),
                             query(EXPECTED, "{{direction}} plan"), width=16)),
-        stat("Latest successful speed test age", "s", "Age since the last successful test in view. The collector uses the interval plus timeout as the freshness limit.",
+        stat("Latest successful speed test age", "s", "Age since the configured provider's last successful test in view. The collector uses the interval plus timeout as the freshness limit.",
              query(FRESHNESS, "Age", instant=True),
              query("linkgrade_speed_freshness_limit_seconds", "Freshness limit", instant=True), width=8),
         series("External ICMP round-trip time", "s", "Round-trip time for successful public ICMP probes.",

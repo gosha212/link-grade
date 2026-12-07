@@ -31,7 +31,7 @@ flowchart LR
     grafana --> users["Grafana data volume"]
 ```
 
-Compose starts the one-shot configure job before the collector, Prometheus and Blackbox Exporter. The job validates the shared YAML and writes each generated file atomically to the `generated` volume. The Go service reads the same operator configuration. Disabled network features generate no corresponding scrape jobs. Disabling the host feature skips Node Exporter scrapes and host network collection. Existing exporter processes remain available on the internal Compose network. Grafana provisions the five dashboards under the Link Grade folder.
+Compose starts the one-shot configure job before the collector, Prometheus and Blackbox Exporter. The job validates the shared YAML and writes each generated file atomically to the `generated` volume. The Go service and the one-shot Ookla setup job read the same operator configuration. The collector waits for setup to finish. Disabled network features generate no corresponding scrape jobs. Disabling the host feature skips Node Exporter scrapes and host network collection. Existing exporter processes remain available on the internal Compose network. Grafana provisions the five dashboards under the Link Grade folder.
 
 The configure container has no network access. It resolves an automatic gateway from the host PID 1 routing table, where Linux stores the default route for the host network namespace. It excludes conventional Docker bridge interfaces, skips known VM kernels and reports discovery failures in its logs. Use an explicit gateway address for setups with several routing tables, tunnels or a custom bridge configuration. The speed service reads host interface counters from the same host namespace via procfs. Node Exporter supplies CPU, memory, disk, uptime and sensors using the host procfs, sysfs and filesystem mounts.
 
@@ -45,7 +45,7 @@ The recording rules combine `probe_success` and the corresponding `up` to keep m
 
 The provider interface accepts a Go context and returns normalized throughput, server identity and optional measurements. Ookla reports bandwidth in bytes per second, latency in milliseconds and loss as a percentage. LibreSpeed reports bandwidth in decimal Mbps and latency in milliseconds. Link Grade normalizes to decimal bits per second, seconds, bytes and fractional loss. Optional values are pointers so an observed zero differs from an absent metric. Ookla populates the server ID and address, along with idle latency and jitter, separate loaded measurements for both directions, and packet loss where reported. The collector disables LibreSpeed telemetry and uses its non-ICMP pre-transfer latency phase.
 
-Ookla is the default provider. It requires explicit operator opt-in and an executable in `/config/ookla/speedtest`, supplied by a read-only bind mount. The Docker image contains the Go collector and LibreSpeed. The operator's separate installation script verifies Ookla's archive checksum and installs the binary into local configuration. The collector gives the CLI a private writable temporary directory and exposes its readiness through Prometheus.
+Ookla is the default speed provider. When the operator opts in, the Compose setup job fetches the pinned archive on startup, verifies the checksum, and installs the executable in the `ookla-bin` volume. Subsequent starts reuse that version. The collector mounts the volume read-only and runs the executable as a subprocess. It also recognizes `/config/ookla/speedtest` for existing deployments. Without opt-in or a usable binary, the collector reports the speed provider as unavailable and skips speed tests. LibreSpeed ships in the collector image for deployments that explicitly select it. The collector gives the CLI a private writable temporary directory and exposes the configured provider's readiness through Prometheus.
 
 Periodic and manual triggers share one runner. It reserves the execution slot before starting a test, passes a deadline into the provider and cancels active commands at shutdown. A scheduled tick during an active test is skipped. Test failures update attempts and outcomes while preserving the last successful observation in the running collector.
 
@@ -58,7 +58,7 @@ Prometheus scrapes current gauges for the latest result, attempt timestamps, fre
 | Go Docker builder | `golang:1.26.4-alpine3.23` |
 | Go YAML | `go.yaml.in/yaml/v2 v2.4.2` |
 | Runtime image | `alpine:3.23.2` |
-| Ookla Speedtest CLI | `1.2.0`, local installation |
+| Ookla Speedtest CLI | `1.2.0`, private Docker volume |
 | LibreSpeed CLI | `v1.0.15` |
 | Prometheus | `prom/prometheus:v3.12.0` |
 | Blackbox Exporter | `prom/blackbox-exporter:v0.30.0` |

@@ -13,6 +13,8 @@ docker compose up -d --build
 docker compose ps
 ```
 
+The stack starts network monitoring and provisions Grafana. The default speed provider is Ookla. Its setup runs automatically at startup after you opt in below.
+
 Open [Grafana on localhost](http://localhost:3000). Sign in as `admin` with the randomly generated bootstrap password.
 
 ```sh
@@ -41,8 +43,8 @@ Edit [config/linkgrade.yaml](config/linkgrade.yaml). Omitted fields inherit the 
 | `measurements.icmp` | Interval 2 seconds, timeout 1 second. Applies to the gateway and all ICMP targets. |
 | `measurements.dns`, `.http`, `.tcp` | Interval 30 seconds, timeout 5 seconds. `.http` also controls HTTPS. |
 | `measurements.host` | Interval 15 seconds, timeout 5 seconds. |
-| `speed` | Ookla, one run per 60 minutes, timeout 2 minutes. Once configured, the first run follows one interval unless `run_on_start: true`. `librespeed` and `mock` are also supported. |
-| `speed.ookla.accept_terms` | Defaults to `false`. Review the terms and configure the local CLI before opting in. |
+| `speed` | `provider: ookla` waits for opt-in and a usable CLI. The checked-in YAML runs every 10 minutes and at startup with a 2-minute timeout. Omit the interval and startup setting to use a 60-minute interval with the first test after one interval. `librespeed` and `mock` are explicit alternatives. |
+| `speed.ookla.accept_terms` | Defaults to `false`. Set local opt-in with the script below. The setting in `.env` takes precedence over YAML. |
 | `speed.server_id` | `0` auto-selects a server. Set a positive ID from the selected provider for repeatable measurements. |
 | `speed.server_list_url`, `speed.server_list_file` | Optional LibreSpeed-only settings. Choose one list source. Put local lists in the configuration directory and use a container path such as `/config/servers.json`. |
 | `storage.retention`, `storage.max_size` | 30 days and 4 GiB of Prometheus retention. Use a positive integer with `h`, `d`, `w` or `y` for time and `MB`, `GB` or `TB` for size. |
@@ -73,18 +75,22 @@ docker compose up -d --build --force-recreate
 
 ### Speed tests
 
-Ookla Speedtest CLI is the default provider. Ookla licenses the CLI for personal, non-commercial use on a single personal computer. Review the [CLI license](https://www.speedtest.net/about/eula), [terms](https://www.speedtest.net/about/terms), and [privacy policy](https://www.speedtest.net/about/privacy) before installing and enabling it.
+With the shipped configuration, speed testing waits until Ookla is enabled. Network and host monitoring and Grafana remain available while speed tests are paused. A setup failure also pauses new speed measurements. LibreSpeed runs only when explicitly selected. An existing `provider: auto` setting is treated as `ookla`.
 
-On the monitoring host, fetch the pinned official Linux binary into the configuration directory. Pass the directory as an argument if you use a custom `LINKGRADE_CONFIG_DIR`. The script checks the archive checksum and keeps the binary in your local configuration.
+Ookla licenses the CLI for personal, non-commercial use on a single personal computer. Keep `accept_terms: false` in shared configuration. The script shows the terms and asks you to type `yes` before recording opt-in in your ignored `.env`. [CLI license](https://www.speedtest.net/about/eula) · [Terms](https://www.speedtest.net/about/terms) · [Privacy policy](https://www.speedtest.net/about/privacy)
 
 ```sh
-sh scripts/install-ookla.sh
+sh scripts/install-ookla.sh --accept-terms
+docker compose up -d --build
 ```
 
-If you accept the terms, set `speed.ookla.accept_terms: true` in your local YAML and recreate the services. Network and host monitoring run while Ookla setup is pending. For a different engine, set `speed.provider: librespeed` or `speed.provider: mock`.
+The script sets `LINKGRADE_OOKLA_ACCEPT_TERMS=true` in `.env` and preserves your other settings. Set it to `false` to opt out and run Compose again to apply the change. An unset variable leaves the setting from YAML in effect. On the first startup with opt-in configured, Compose fetches the pinned Ookla binary, verifies its checksum, and stores it in a persistent Docker volume.
+
+Existing deployments with an executable at `ookla/speedtest` inside their configuration directory can continue to use it. If both paths exist, the Docker volume takes precedence.
+
+Trigger a test manually and follow its logs as needed.
 
 ```sh
-docker compose up -d --build --force-recreate
 docker compose exec -T linkgrade linkgrade trigger
 docker compose logs -f linkgrade
 ```
@@ -119,7 +125,7 @@ git pull
 docker compose up -d --build
 ```
 
-Keep the same Compose project name. The `prometheus-data` volume keeps time-series data, `grafana-data` keeps Grafana metadata and credentials, and `grafana-bootstrap` keeps the initial password. Regular stops and recreations preserve them. `docker compose down -v` deletes the volumes and their contents. Back up the data volumes consistently with services stopped when you need to restore or migrate.
+Keep the same Compose project name. The `prometheus-data` volume keeps time-series data, `grafana-data` keeps Grafana metadata and credentials, `grafana-bootstrap` keeps the initial password, and `ookla-bin` keeps the local Ookla executable. Regular stops and recreations preserve them. `docker compose down -v` deletes the volumes and their contents. Back up the data volumes consistently with services stopped when you need to restore or migrate.
 
 ### Troubleshooting
 
@@ -128,7 +134,7 @@ Keep the same Compose project name. The `prometheus-data` volume keeps time-seri
 | Configure job exits with an error | Read `docker compose logs configure` and run the YAML validation command. |
 | Gateway data is missing | Check the configure logs and the native host route, then use an explicit address if discovery is unavailable. Docker Desktop and WSL use a Linux VM, so their host metrics represent that VM and automatic gateway detection is suppressed. |
 | ICMP probes fail | Check the target answers echo requests. Verify that the Linux kernel and Docker daemon accept the per-container `net.ipv4.ping_group_range` setting. |
-| Speed data is missing | Run a manual test, inspect `docker compose logs linkgrade`, and confirm the server list and selected server are reachable. A scheduled test first runs after one interval by default. |
+| Speed data is missing | Run a manual test, inspect `docker compose logs linkgrade`, and confirm the server list and selected server are reachable. For Ookla setup errors, check `docker compose logs ookla-setup`. |
 | Grafana shows a datasource or scrape error | Check `docker compose ps`, then logs for Prometheus and the relevant exporter. Use `docker compose exec -T prometheus promtool check config /generated/prometheus.yaml` to validate generated configuration. |
 | Grafana is unreachable from another machine | Use the SSH tunnel above or verify your chosen bind address and port. |
 | High disk usage | Review host disk utilization and Prometheus block and WAL metrics. Lower the retention or size setting and leave capacity for compaction and new samples. |

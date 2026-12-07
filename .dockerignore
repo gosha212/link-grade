@@ -5,3 +5,5 @@
 !cmd/**/*.go
 !internal/
 !internal/**/*.go
+!scripts/
+!scripts/install-ookla.sh

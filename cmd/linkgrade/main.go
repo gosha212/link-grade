@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
@@ -28,7 +29,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("use serve, render, validate, health or trigger")
+		return errors.New("use serve, render, prepare-ookla, validate, health or trigger")
 	}
 	command := args[0]
 	switch command {
@@ -56,7 +57,7 @@ func run(args []string) error {
 			_, err = io.Copy(os.Stdout, response.Body)
 		}
 		return err
-	case "serve", "render", "validate":
+	case "serve", "render", "prepare-ookla", "validate":
 	default:
 		return fmt.Errorf("unknown command %q", command)
 	}
@@ -77,6 +78,9 @@ func run(args []string) error {
 	switch command {
 	case "render":
 		return c.Render(*output, *hostProc, *secrets, log)
+	case "prepare-ookla":
+		prepareOokla(c, log)
+		return nil
 	case "validate":
 		log.Info("configuration is valid")
 		return nil
@@ -85,6 +89,22 @@ func run(args []string) error {
 		defer cancel()
 		return serve(ctx, *listen, *hostProc, c, log)
 	}
+}
+
+func prepareOokla(c config.Config, log *slog.Logger) {
+	if !c.WantsOokla() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/bin/sh", "/usr/local/share/linkgrade/install-ookla.sh", "/opt")
+	cmd.WaitDelay = 2 * time.Second
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		log.Warn("Ookla setup failed", "error", err, "output", string(output))
+		return
+	}
+	log.Debug("Ookla CLI ready", "output", string(output))
 }
 
 func newLogger(c config.Config) *slog.Logger {
@@ -101,26 +121,17 @@ func serve(parent context.Context, address, hostProc string, c config.Config, lo
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	var runner *speed.Runner
+	providerName := c.SpeedProvider()
 	unavailable := "speed tests are disabled"
 	scheduled := make(chan struct{})
 	if c.Features.Speed {
-		var provider speed.Provider
-		var err error
-		switch c.Speed.Provider {
-		case "mock":
-			provider = speed.Mock{}
-		case "librespeed":
-			provider = speed.LibreSpeed{
-				ServerID: c.Speed.ServerID, ServerListURL: c.Speed.ServerListURL, ServerListFile: c.Speed.ServerListFile,
-			}
-		case "ookla":
-			provider, err = speed.NewOokla(c.Speed.ServerID, c.Speed.Ookla.AcceptTerms)
-		}
+		provider, err := speedProvider(c)
 		if err != nil {
 			unavailable = err.Error()
-			log.Warn("speed provider unavailable", "provider", c.Speed.Provider, "error", err)
+			log.Warn("speed provider unavailable", "provider", providerName, "error", err)
 		}
 		if provider != nil {
+			providerName = provider.Name()
 			runner = speed.NewRunner(provider, c.Speed.Timeout, log)
 		}
 	}
@@ -167,7 +178,7 @@ func serve(parent context.Context, address, hostProc string, c config.Config, lo
 		}
 		fmt.Fprintf(w, "# TYPE linkgrade_speed_enabled gauge\nlinkgrade_speed_enabled %d\n", metricBool(c.Features.Speed))
 		fmt.Fprintf(w, "# TYPE linkgrade_speed_ready gauge\nlinkgrade_speed_ready{provider=%q} %d\n",
-			c.Speed.Provider, metricBool(runner != nil))
+			providerName, metricBool(runner != nil))
 		if runner != nil {
 			fmt.Fprintf(w, "# TYPE linkgrade_speed_freshness_limit_seconds gauge\nlinkgrade_speed_freshness_limit_seconds %g\n",
 				(c.Speed.Interval + c.Speed.Timeout).Seconds())
@@ -205,6 +216,21 @@ func serve(parent context.Context, address, hostProc string, c config.Config, lo
 		err = nil
 	}
 	return errors.Join(err, shutdownErr)
+}
+
+func speedProvider(c config.Config) (speed.Provider, error) {
+	switch c.SpeedProvider() {
+	case "ookla":
+		return speed.NewOokla(c.Speed.ServerID, c.Speed.Ookla.AcceptTerms)
+	case "librespeed":
+		return speed.LibreSpeed{
+			ServerID: c.Speed.ServerID, ServerListURL: c.Speed.ServerListURL, ServerListFile: c.Speed.ServerListFile,
+		}, nil
+	case "mock":
+		return speed.Mock{}, nil
+	default:
+		return nil, fmt.Errorf("unknown speed provider %q", c.Speed.Provider)
+	}
 }
 
 func metricBool(enabled bool) int {

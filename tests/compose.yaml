@@ -26,6 +26,9 @@ services:
     healthcheck: *fast-health
   linkgrade:
     healthcheck: *fast-health
+  ookla-setup:
+    volumes:
+      - ${LINKGRADE_CONFIG_DIR:?Set by the smoke test}/ookla-fixture:/usr/local/share/linkgrade/install-ookla.sh:ro
   prometheus:
     healthcheck: *fast-health
   grafana:

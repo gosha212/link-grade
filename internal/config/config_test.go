@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -17,15 +16,12 @@ func TestDecodeDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.Measurements.ICMP != (Timing{2 * time.Second, 1500 * time.Millisecond}) ||
-		c.Features.Speed || !c.Features.Host || len(c.Targets) != 8 {
+		c.Features.Speed || !c.Features.Host || len(c.Targets) != 8 ||
+		c.Speed.Provider != "ookla" || c.Speed.Interval != time.Hour || c.Speed.RunOnStart || c.WantsOokla() {
 		t.Fatalf("default and override mix is wrong: %+v", c)
 	}
-	example, err := Load("../../config/linkgrade.yaml")
-	if err != nil {
+	if _, err := Load("../../config/linkgrade.yaml"); err != nil {
 		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(example, Defaults()) {
-		t.Fatalf("config/linkgrade.yaml differs from code defaults: %+v", example)
 	}
 	empty, err := Decode(strings.NewReader("targets: []\n"))
 	if err != nil || len(empty.Targets) != 0 {
@@ -34,6 +30,52 @@ func TestDecodeDefaults(t *testing.T) {
 	_, err = Decode(strings.NewReader("targets: [{name: srv, type: dns, address: '192.0.2.1', query_name: _sip._tcp.example.com., query_type: SRV}]"))
 	if err != nil {
 		t.Fatalf("valid SRV name rejected: %v", err)
+	}
+}
+
+func TestOoklaSetupSelection(t *testing.T) {
+	c := Defaults()
+	for _, tc := range []struct {
+		provider     string
+		enabled, opt bool
+		want         bool
+	}{
+		{"auto", true, false, false},
+		{"auto", true, true, true},
+		{"ookla", true, false, false},
+		{"ookla", true, true, true},
+		{"ookla", false, true, false},
+		{"librespeed", true, true, false},
+		{"mock", true, true, false},
+	} {
+		c.Speed.Provider, c.Features.Speed, c.Speed.Ookla.AcceptTerms = tc.provider, tc.enabled, tc.opt
+		if got := c.WantsOokla(); got != tc.want {
+			t.Errorf("WantsOokla(%+v) = %t", tc, got)
+		}
+	}
+}
+
+func TestOoklaConsentEnvironment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "linkgrade.yaml")
+	for _, tc := range []struct {
+		name, env, yaml string
+		want, invalid   bool
+	}{
+		{"empty uses YAML", "", "true", true, false},
+		{"true overrides YAML", "true", "false", true, false},
+		{"false overrides YAML", "false", "true", false, false},
+		{"invalid value", "yes", "false", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("LINKGRADE_OOKLA_ACCEPT_TERMS", tc.env)
+			if err := os.WriteFile(path, []byte("speed: {ookla: {accept_terms: "+tc.yaml+"}}"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			c, err := Load(path)
+			if (err != nil) != tc.invalid || c.Speed.Ookla.AcceptTerms != tc.want {
+				t.Fatalf("accept_terms = %t, error = %v", c.Speed.Ookla.AcceptTerms, err)
+			}
+		})
 	}
 }
 

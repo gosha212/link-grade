@@ -20,7 +20,7 @@ measurements:
   host: {interval: 15s, timeout: 5s}
 
 speed:
-  provider: ookla # ookla, librespeed or mock
+  provider: ookla # Speed tests wait for opt-in and a usable Ookla CLI.
   interval: 10m
   timeout: 2m
   run_on_start: true

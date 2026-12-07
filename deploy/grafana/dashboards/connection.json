@@ -202,7 +202,7 @@
     {
       "title": "Download",
       "type": "stat",
-      "description": "Most recent successful test. After a collector restart, history within the selected range is used.",
+      "description": "Most recent successful test for the configured provider. After a restart, history for that provider within the selected range is used.",
       "datasource": {
         "type": "prometheus",
         "uid": "linkgrade-prometheus"
@@ -238,8 +238,8 @@
       },
       "targets": [
         {
-          "expr": "linkgrade_speed_bits_per_second{direction=\"download\"} or on(direction) (last_over_time(linkgrade_speed_sample_bits_per_second{direction=\"download\"}[$__range]) and on(provider,server,server_url,server_id,server_address) topk(1, max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range])))",
-          "legendFormat": "Measured",
+          "expr": "linkgrade_speed_bits_per_second{direction=\"download\"} or on(direction) (last_over_time(linkgrade_speed_sample_bits_per_second{direction=\"download\"}[$__range]) and on(provider,server,server_url,server_id,server_address) topk(1, max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range]) and on(provider) linkgrade_speed_ready))",
+          "legendFormat": "Measured · {{provider}}",
           "datasource": {
             "type": "prometheus",
             "uid": "linkgrade-prometheus"
@@ -249,19 +249,6 @@
           "editorMode": "code",
           "format": "time_series",
           "refId": "A"
-        },
-        {
-          "expr": "linkgrade_isp_expected_bits_per_second{direction=\"download\"}",
-          "legendFormat": "ISP plan",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "linkgrade-prometheus"
-          },
-          "range": false,
-          "instant": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "refId": "B"
         }
       ],
       "id": 3
@@ -269,7 +256,7 @@
     {
       "title": "Upload",
       "type": "stat",
-      "description": "Most recent successful test. After a collector restart, history within the selected range is used.",
+      "description": "Most recent successful test for the configured provider. After a restart, history for that provider within the selected range is used.",
       "datasource": {
         "type": "prometheus",
         "uid": "linkgrade-prometheus"
@@ -305,8 +292,8 @@
       },
       "targets": [
         {
-          "expr": "linkgrade_speed_bits_per_second{direction=\"upload\"} or on(direction) (last_over_time(linkgrade_speed_sample_bits_per_second{direction=\"upload\"}[$__range]) and on(provider,server,server_url,server_id,server_address) topk(1, max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range])))",
-          "legendFormat": "Measured",
+          "expr": "linkgrade_speed_bits_per_second{direction=\"upload\"} or on(direction) (last_over_time(linkgrade_speed_sample_bits_per_second{direction=\"upload\"}[$__range]) and on(provider,server,server_url,server_id,server_address) topk(1, max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range]) and on(provider) linkgrade_speed_ready))",
+          "legendFormat": "Measured · {{provider}}",
           "datasource": {
             "type": "prometheus",
             "uid": "linkgrade-prometheus"
@@ -316,19 +303,6 @@
           "editorMode": "code",
           "format": "time_series",
           "refId": "A"
-        },
-        {
-          "expr": "linkgrade_isp_expected_bits_per_second{direction=\"upload\"}",
-          "legendFormat": "ISP plan",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "linkgrade-prometheus"
-          },
-          "range": false,
-          "instant": true,
-          "editorMode": "code",
-          "format": "time_series",
-          "refId": "B"
         }
       ],
       "id": 4
@@ -426,7 +400,7 @@
     {
       "title": "Throughput vs ISP plan",
       "type": "timeseries",
-      "description": "Each point is a speed test. Reference lines represent the configured ISP plan.",
+      "description": "Each point is a historical speed test labeled with its provider. Reference lines represent the configured ISP plan.",
       "datasource": {
         "type": "prometheus",
         "uid": "linkgrade-prometheus"
@@ -483,7 +457,7 @@
       "targets": [
         {
           "expr": "linkgrade_speed_sample_bits_per_second[$__range]",
-          "legendFormat": "{{direction}} · {{server}}",
+          "legendFormat": "{{direction}} · {{provider}} · {{server}}",
           "datasource": {
             "type": "prometheus",
             "uid": "linkgrade-prometheus"
@@ -513,7 +487,7 @@
     {
       "title": "Latest successful speed test age",
       "type": "stat",
-      "description": "Age since the last successful test in view. The collector uses the interval plus timeout as the freshness limit.",
+      "description": "Age since the configured provider's last successful test in view. The collector uses the interval plus timeout as the freshness limit.",
       "datasource": {
         "type": "prometheus",
         "uid": "linkgrade-prometheus"
@@ -549,7 +523,7 @@
       },
       "targets": [
         {
-          "expr": "time() - max(max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range]))",
+          "expr": "time() - max(max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range]) and on(provider) linkgrade_speed_ready)",
           "legendFormat": "Age",
           "datasource": {
             "type": "prometheus",

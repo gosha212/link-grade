@@ -11,20 +11,21 @@ import (
 	"strings"
 )
 
-const OoklaBinary = "/config/ookla/speedtest"
-
 type ookla struct {
 	serverID int
+	binary   string
 }
 
 func NewOokla(serverID int, acceptTerms bool) (Provider, error) {
 	if !acceptTerms {
 		return nil, errors.New("Ookla needs operator opt-in: review README.md and set speed.ookla.accept_terms")
 	}
-	if _, err := exec.LookPath(OoklaBinary); err != nil {
-		return nil, fmt.Errorf("install the official Ookla CLI at %s: %w", OoklaBinary, err)
+	for _, path := range []string{"/opt/ookla/speedtest", "/config/ookla/speedtest"} {
+		if binary, err := exec.LookPath(path); err == nil {
+			return ookla{serverID: serverID, binary: binary}, nil
+		}
 	}
-	return ookla{serverID: serverID}, nil
+	return nil, errors.New("Ookla CLI unavailable: see docker compose logs ookla-setup")
 }
 
 func (ookla) Name() string { return "ookla" }
@@ -34,7 +35,7 @@ func (p ookla) Measure(ctx context.Context) (Result, error) {
 	if p.serverID > 0 {
 		args = append(args, "--server-id="+strconv.Itoa(p.serverID))
 	}
-	cmd := exec.CommandContext(ctx, OoklaBinary, args...)
+	cmd := exec.CommandContext(ctx, p.binary, args...)
 	cmd.Env = append(cmd.Environ(), "HOME=/tmp", "XDG_CONFIG_HOME=/tmp")
 	output, err := runCLI(ctx, "Ookla Speedtest CLI", cmd)
 	if err != nil {

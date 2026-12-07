@@ -47,11 +47,32 @@ def main(temp):
     (tls / "cert.pem").chmod(0o644)
     config_dir = temp / "config"
     shutil.copytree(ROOT / "tests/config", config_dir)
+    (config_dir / "ookla-fixture").write_text("""#!/bin/sh
+set -eu
+if [ "${1:-}" = /opt ]; then
+    if [ -e /config/ookla-install-fail ]; then
+        echo "simulated Ookla download failure" >&2
+        exit 1
+    fi
+    install -m 0755 "$0" /opt/ookla/speedtest
+    exit
+fi
+test "$*" = "--accept-license --accept-gdpr --format=json --progress=no --server-id=41337"
+cat /config/ookla-result.json
+""")
+    shutil.copyfile(ROOT / "internal/speed/testdata/ookla-v1.2.0.json", config_dir / "ookla-result.json")
+    script = temp / "scripts" / "install-ookla.sh"
+    script.parent.mkdir()
+    shutil.copyfile(ROOT / "scripts/install-ookla.sh", script)
+    env_file = temp / ".env"
+    env_file.write_text("")
     env = dict(os.environ, LINKGRADE_CONFIG_DIR=str(config_dir), LINKGRADE_PORT="0",
                LINKGRADE_BIND_ADDRESS="127.0.0.1", LINKGRADE_SMOKE_TLS_DIR=str(tls),
                LINKGRADE_SMOKE_UID=str(os.getuid()), LINKGRADE_SMOKE_GID=str(os.getgid()))
+    env.pop("LINKGRADE_OOKLA_ACCEPT_TERMS", None)
     project = "linkgrade-smoke-" + secrets.token_hex(4)
-    stack = ["docker", "compose", "-p", project, "-f", "compose.yaml", "-f", "tests/compose.yaml"]
+    stack = ["docker", "compose", "--env-file", str(env_file), "-p", project,
+             "-f", "compose.yaml", "-f", "tests/compose.yaml"]
 
     def compose(*args, capture=False):
         return run([*stack, *args], env=env, capture_output=capture).stdout
@@ -67,12 +88,13 @@ def main(temp):
     def values(expr):
         return [float(item["value"][1]) for item in prom("query", query=expr)["result"]]
 
-    def configure_speed(settings):
+    def configure_speed(settings, *, force_recreate=True):
         path = config_dir / "linkgrade.yaml"
         before, _, rest = path.read_text().partition("\nspeed:\n")
         _, _, after = rest.partition("\nstorage:\n")
         path.write_text(before + "\nspeed:\n" + settings + "\nstorage:\n" + after)
-        compose("up", "-d", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "45", "linkgrade")
+        recreate = ["--force-recreate"] if force_recreate else []
+        compose("up", "-d", *recreate, "--wait", "--wait-timeout", "90", "linkgrade")
 
     def rejected_trigger(message):
         try:
@@ -122,7 +144,13 @@ def main(temp):
 
         assert_close(values("linkgrade:internet_status"), 1, "Internet reachable")
         assert_close(values('linkgrade_isp_expected_bits_per_second{direction="download"}'), 150e6, "ISP plan")
+        assert_close(values('linkgrade_speed_ready{provider="ookla"}'), 0, "Ookla requires local opt-in")
+        assert not values("linkgrade_speed_running"), "first boot must not run a fallback speed test"
+        compose("exec", "-T", "linkgrade", "test", "!", "-e", "/opt/ookla/speedtest")
+        rejected_trigger("operator opt-in")
         assert not values("linkgrade_speed_sample_bits_per_second"), "unexpected speed data before the first test"
+        configure_speed("  provider: mock")
+        wait_for("explicit mock provider readiness", lambda: values('linkgrade_speed_ready{provider="mock"}') == [1])
         compose("exec", "-T", "linkgrade", "linkgrade", "trigger")
         download = 'linkgrade_speed_sample_bits_per_second{provider="mock",direction="download"}'
         wait_for("mock speed result", lambda: values(f"last_over_time({download}[5m])") == [120e6])
@@ -159,8 +187,10 @@ def main(temp):
         assert_close(values(f"count_over_time({download}[5m])"), 1, "speed history after recreation")
         assert grafana_api("/api/org/preferences")["homeDashboardUID"] == "linkgrade-speed"
 
-        configure_speed("  provider: librespeed\n  timeout: 1m\n  server_id: 1\n  server_list_file: /config/servers.json")
-        compose("exec", "-T", "linkgrade", "linkgrade", "trigger")
+        configure_speed("  provider: librespeed\n  timeout: 1m\n  run_on_start: true\n  server_id: 1\n  server_list_file: /config/servers.json")
+        wait_for("explicit LibreSpeed run on startup",
+                 lambda: values('linkgrade_speed_running{provider="librespeed"}') == [1])
+        compose("exec", "-T", "linkgrade", "test", "!", "-e", "/opt/ookla/speedtest")
         rejected_trigger("409 Conflict")
         wait_for("LibreSpeed measurement from the local fixture",
                  lambda: values('linkgrade_speed_last_attempt_success{provider="librespeed"}') == [1], timeout=70)
@@ -170,25 +200,35 @@ def main(temp):
                 result = values(f'linkgrade_speed_{metric}{{provider="librespeed",direction="{direction}"}}')
                 assert len(result) == 1 and result[0] > minimum, (direction, metric, result)
 
-        ookla_path = config_dir / "ookla" / "speedtest"
-        ookla_path.parent.mkdir(mode=0o755)
-        ookla_path.write_text("""#!/bin/sh
-set -eu
-test "$*" = "--accept-license --accept-gdpr --format=json --progress=no --server-id=41337"
-sleep 3
-cat /config/ookla-result.json
-""")
-        ookla_path.chmod(0o755)
-        shutil.copyfile(ROOT / "internal/speed/testdata/ookla-v1.2.0.json", config_dir / "ookla-result.json")
-        config = "  provider: ookla\n  timeout: 10s\n  server_id: 41337\n  ookla: {accept_terms: %s}"
-        configure_speed(config % "false")
-        rejected_trigger("operator opt-in")
-        wait_for("Ookla unconfigured metric", lambda: values('linkgrade_speed_ready{provider="ookla"}') == [0])
-        configure_speed(config % "true")
+        ookla = "  timeout: 10s\n  server_id: 41337\n  run_on_start: true\n  ookla: {accept_terms: true}"
+        failed_install = config_dir / "ookla-install-fail"
+        failed_install.touch()
+        configure_speed("  provider: auto\n" + ookla + "\n  server_list_file: /config/servers.json")
+        wait_for("Ookla stays unavailable after setup failure",
+                 lambda: values('linkgrade_speed_ready{provider="ookla"}') == [0])
+        assert not values("linkgrade_speed_running"), "setup failure must not start LibreSpeed"
+        rejected_trigger("Ookla CLI unavailable")
+        compose("exec", "-T", "linkgrade", "test", "!", "-e", "/opt/ookla/speedtest")
+        assert "simulated Ookla download failure" in compose("logs", "ookla-setup", capture=True)
+        overview = grafana_api("/api/dashboards/uid/linkgrade-connection")["dashboard"]
+        for p in overview["panels"]:
+            if p["title"] in ("Download", "Upload", "Latest successful speed test age"):
+                expr = p["targets"][0]["expr"].replace("$__range", "5m")
+                assert not values(expr), f"overview reused a different provider for {p['title']}"
+        failed_install.unlink()
+        initial_env = "# Keep local settings\nLINKGRADE_SMOKE_SENTINEL=untouched\nLINKGRADE_OOKLA_ACCEPT_TERMS=false\n"
+        env_file.write_text(initial_env)
+        confirm = ["sh", str(script), "--accept-terms"]
+        declined = subprocess.run(confirm, input="no\n", capture_output=True, text=True)
+        assert declined.returncode == 1 and env_file.read_text() == initial_env
+        for _ in range(2):
+            run(confirm, input="yes\n", capture_output=True)
+        assert env_file.read_text() == initial_env.replace("false", "true")
+        configure_speed(ookla.replace("accept_terms: true", "accept_terms: false"), force_recreate=False)
         wait_for("Ookla readiness", lambda: values('linkgrade_speed_ready{provider="ookla"}') == [1])
-        compose("exec", "-T", "linkgrade", "linkgrade", "trigger")
-        rejected_trigger("409 Conflict")
-        wait_for("Ookla fixture result", lambda: values('linkgrade_speed_last_attempt_success{provider="ookla"}') == [1])
+        compose("exec", "-T", "linkgrade", "test", "-x", "/opt/ookla/speedtest")
+        wait_for("Ookla fixture result from startup",
+                 lambda: values('linkgrade_speed_last_attempt_success{provider="ookla"}') == [1])
         for metric, expected in (
             ('bits_per_second{provider="ookla",direction="download"}', 100e6),
             ('transferred_bytes_total{provider="ookla",direction="upload"}', 5e6),
@@ -202,7 +242,7 @@ cat /config/ookla-result.json
         print("Compose smoke test passed for all five dashboards, local probes, speed tests and data persistence.")
     except (AssertionError, subprocess.CalledProcessError, urllib.error.URLError):
         compose("ps", "-a")
-        compose("logs", "--tail", "12", "fixture", "configure", "linkgrade", "blackbox", "node", "prometheus", "grafana")
+        compose("logs", "--tail", "12", "fixture", "configure", "ookla-setup", "linkgrade", "blackbox", "node", "prometheus", "grafana")
         raise
     finally:
         # Only delete volumes belonging to this randomly named test project.

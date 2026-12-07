@@ -10,9 +10,9 @@ measurements:
   tcp: {interval: 2s, timeout: 1s}
   host: {interval: 3s, timeout: 2s}
 speed:
-  provider: mock
   interval: 10m
   timeout: 5s
+  run_on_start: true
 storage:
   retention: 2d
   max_size: 512MB

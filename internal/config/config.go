@@ -107,6 +107,13 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("%s: %w", path, err)
 	}
+	switch value := os.Getenv("LINKGRADE_OOKLA_ACCEPT_TERMS"); value {
+	case "":
+	case "true", "false":
+		c.Speed.Ookla.AcceptTerms = value == "true"
+	default:
+		return Config{}, errors.New("LINKGRADE_OOKLA_ACCEPT_TERMS must be true or false")
+	}
 	return c, nil
 }
 
@@ -151,8 +158,10 @@ func (c Config) validate() error {
 			return fmt.Errorf("measurements.%s requires 1ms <= timeout < interval with whole milliseconds", name)
 		}
 	}
-	if c.Speed.Provider != "ookla" && c.Speed.Provider != "librespeed" && c.Speed.Provider != "mock" {
-		return errors.New("speed.provider must be ookla, librespeed or mock")
+	switch c.Speed.Provider {
+	case "auto", "ookla", "librespeed", "mock":
+	default:
+		return errors.New("speed.provider must be auto, ookla, librespeed or mock")
 	}
 	if c.Speed.Timeout < time.Second || c.Speed.Interval <= c.Speed.Timeout {
 		return errors.New("speed requires 1s <= timeout < interval")
@@ -204,6 +213,18 @@ func (c Config) validate() error {
 		}
 	}
 	return nil
+}
+
+func (c Config) WantsOokla() bool {
+	return c.Features.Speed && c.Speed.Ookla.AcceptTerms && c.SpeedProvider() == "ookla"
+}
+
+func (c Config) SpeedProvider() string {
+	// Interpret older automatic configurations as Ookla to keep measurements comparable.
+	if c.Speed.Provider == "auto" {
+		return "ookla"
+	}
+	return c.Speed.Provider
 }
 
 func boundedQuantity(value string, pattern *regexp.Regexp, units map[string]int64, limit int64) bool {

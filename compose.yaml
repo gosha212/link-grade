@@ -16,6 +16,8 @@ x-app: &app
   image: linkgrade-local:0.1.0
   build: .
   read_only: true
+  environment:
+    LINKGRADE_OOKLA_ACCEPT_TERMS: ${LINKGRADE_OOKLA_ACCEPT_TERMS:-}
 
 services:
   configure:
@@ -38,14 +40,28 @@ services:
     volumes:
       - ${LINKGRADE_CONFIG_DIR:-./config}:/config:ro
       - /proc:/host/proc:ro
+      - ookla-bin:/opt/ookla:ro
     depends_on:
       configure:
+        condition: service_completed_successfully
+      ookla-setup:
         condition: service_completed_successfully
     healthcheck:
       test: [CMD, linkgrade, health]
       interval: 15s
       timeout: 4s
       retries: 3
+
+  ookla-setup:
+    <<: [*app, *service]
+    restart: "no"
+    user: "0:0"
+    command: [prepare-ookla]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777
+    volumes:
+      - ${LINKGRADE_CONFIG_DIR:-./config}:/config:ro
+      - ookla-bin:/opt/ookla
 
   blackbox:
     <<: *service
@@ -150,6 +166,7 @@ services:
 
 volumes:
   generated:
+  ookla-bin:
   prometheus-data:
   grafana-data:
   grafana-bootstrap:
