@@ -33,6 +33,8 @@ services:
   linkgrade:
     <<: [*app, *service]
     command: [serve]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=16m,mode=1777
     volumes:
       - ${LINKGRADE_CONFIG_DIR:-./config}:/config:ro
       - /proc:/host/proc:ro

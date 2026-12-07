@@ -161,7 +161,7 @@ def connection():
         speed_stats.append(stat(
             direction.capitalize(), "bps",
             "Most recent successful test. After a collector restart, history within the selected range is used.",
-            query(f'{selector(MEASURED_SPEED, match)} or on(direction) (last_over_time({selector(SAMPLE, match)}[$__range]) and on(provider,server,server_url) topk(1, {LATEST_SPEED_TEST}))',
+            query(f'{selector(MEASURED_SPEED, match)} or on(direction) (last_over_time({selector(SAMPLE, match)}[$__range]) and on(provider,server,server_url,server_id,server_address) topk(1, {LATEST_SPEED_TEST}))',
                   "Measured", instant=True),
             query(selector(EXPECTED, match), "ISP plan", instant=True),
         ))
@@ -214,7 +214,8 @@ def speed():
               query(f"{rates}[$__range]", instant=True, as_table=True), width=24, height=10),
         hide=["__name__", "instance", "job"],
         rename={"Value": "Throughput", "Value #A": "Throughput", "provider": "Provider", "server": "Server",
-                "server_url": "Server URL", "direction": "Direction"}, sort="Time")
+                "server_id": "Server ID", "server_address": "Server address", "server_url": "Server URL",
+                "direction": "Direction"}, sort="Time")
     traffic = selector("linkgrade_speed_sample_payload_bytes", PROVIDER, SERVER)
     failures = selector(EVENT, PROVIDER, 'outcome!="success"')
     return dashboard("speed", "Speed test throughput, execution outcomes and reported payload traffic.", [
@@ -259,11 +260,14 @@ def latency():
                  for p in (0.5, 0.95, 0.99)]),
         panel("Latency distribution", "histogram", "s", "Distribution of successful echo round-trip time observations in the selected range.",
               query(measured, "{{instance}}")),
-        series("Idle speed test jitter", "s", "Jitter measured before transfers by the speed test provider.",
-               query("linkgrade_speed_idle_jitter_seconds", "{{provider}}")),
-        series("Speed test latency", "s", "Idle latency is measured before transfers. Loaded series appear only if a provider emits a loaded measurement.",
+        series("Speed test jitter", "s", "Idle jitter and jitter during each transfer phase, as reported by the speed test provider.",
+               query("linkgrade_speed_idle_jitter_seconds", "{{provider}} idle"),
+               query("linkgrade_speed_loaded_jitter_seconds", "{{provider}} {{direction}} load")),
+        series("Speed test latency", "s", "Compare idle latency with the interquartile mean measured during download and upload.",
                query("linkgrade_speed_idle_latency_seconds", "{{provider}} idle"),
-               query("linkgrade_speed_loaded_latency_seconds", "{{provider}} loaded"), width=24),
+               query("linkgrade_speed_loaded_latency_seconds", "{{provider}} {{direction}} load")),
+        series("Speed test packet loss", "percentunit", "Packet loss reported by the speed test server when supported. Separate from ICMP probe loss.",
+               query("linkgrade_speed_packet_loss_ratio", "{{provider}}")),
     ], [variable("target", "ICMP target", 'up{probe_type="icmp"}', "instance")], annotations=[speed_annotation], period="now-6h")
 
 
@@ -333,6 +337,9 @@ def health():
                query("time() - linkgrade_speed_last_success_timestamp_seconds", "{{provider}} successful speed test")),
         status(stat("Host network metrics", "none", "Whether the collector could read Linux host interface counters.",
                     query("linkgrade_host_network_up", "Host interface counters", instant=True), width=12)),
+        status(stat("Speed test provider", "none", "Provider readiness. For Ookla, check the local binary and opt-in in the configuration.",
+                    query("linkgrade_speed_ready", "{{provider}}", instant=True), width=12),
+               {"0": {"text": "Unavailable", "color": "orange"}, "1": {"text": "Ready", "color": "green"}}),
     ], [variable("device", "Interface", "linkgrade_host_network_receive_bytes_total", "device")])
 
 

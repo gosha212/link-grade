@@ -1,3 +1,7 @@
+x-smoke-health: &fast-health
+  interval: 1s
+  start_period: 10s
+
 services:
   fixture:
     image: python:3.13.11-alpine3.23
@@ -17,3 +21,12 @@ services:
       SSL_CERT_FILE: /tls/cert.pem
     volumes:
       - ${LINKGRADE_SMOKE_TLS_DIR:?Set by the smoke test}:/tls:ro
+    healthcheck: *fast-health
+  node:
+    healthcheck: *fast-health
+  linkgrade:
+    healthcheck: *fast-health
+  prometheus:
+    healthcheck: *fast-health
+  grafana:
+    healthcheck: *fast-health

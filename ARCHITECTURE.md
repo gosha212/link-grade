@@ -2,7 +2,7 @@
 
 ## Implementation plan
 
-1. Pin the Compose images and LibreSpeed CLI, and verify their Linux ARM64 and AMD64 artifacts.
+1. Pin the Compose images and speed-test engines, and verify their Linux ARM64 and AMD64 artifacts.
 2. Implement YAML validation and render the probe modules, scrape jobs and connectivity rules from that configuration.
 3. Implement the Go speed runner and host interface counter reader, then provision the Prometheus datasource and five Grafana dashboards.
 4. Exercise the stack against local fixtures, verify the dashboards' queries and check that data survives container recreation.
@@ -24,7 +24,7 @@ flowchart LR
     prom -->|scrape| node["Node Exporter"]
     node --> host["Linux procfs, sysfs and filesystems"]
     app -->|read interface counters| host
-    app -->|run and parse| speed["LibreSpeed CLI or mock provider"]
+    app -->|run and parse| speed["Ookla CLI, LibreSpeed CLI or mock"]
     prom --> data["Prometheus data volume"]
     grafana["Grafana"] -->|query| prom
     password --> grafana
@@ -43,7 +43,9 @@ The recording rules combine `probe_success` and the corresponding `up` to keep m
 
 ## Speed collector
 
-The provider interface accepts a Go context and returns normalized throughput, server identity and optional measurements. LibreSpeed produces Mbps, milliseconds and bytes in its JSON report. Link Grade converts to decimal bits per second, seconds and bytes. Optional values are pointers so an observed zero differs from an absent metric. The collector disables LibreSpeed telemetry and uses the CLI's non-ICMP pre-transfer latency phase. Current providers supply idle latency and jitter. Loaded latency is supported by the result model when a provider measures it.
+The provider interface accepts a Go context and returns normalized throughput, server identity and optional measurements. Ookla reports bandwidth in bytes per second, latency in milliseconds and loss as a percentage. LibreSpeed reports bandwidth in decimal Mbps and latency in milliseconds. Link Grade normalizes to decimal bits per second, seconds, bytes and fractional loss. Optional values are pointers so an observed zero differs from an absent metric. Ookla populates the server ID and address, along with idle latency and jitter, separate loaded measurements for both directions, and packet loss where reported. The collector disables LibreSpeed telemetry and uses its non-ICMP pre-transfer latency phase.
+
+Ookla is the default provider. It requires explicit operator opt-in and an executable in `/config/ookla/speedtest`, supplied by a read-only bind mount. The Docker image contains the Go collector and LibreSpeed. The operator's separate installation script verifies Ookla's archive checksum and installs the binary into local configuration. The collector gives the CLI a private writable temporary directory and exposes its readiness through Prometheus.
 
 Periodic and manual triggers share one runner. It reserves the execution slot before starting a test, passes a deadline into the provider and cancels active commands at shutdown. A scheduled tick during an active test is skipped. Test failures update attempts and outcomes while preserving the last successful observation in the running collector.
 
@@ -56,10 +58,11 @@ Prometheus scrapes current gauges for the latest result, attempt timestamps, fre
 | Go Docker builder | `golang:1.26.4-alpine3.23` |
 | Go YAML | `go.yaml.in/yaml/v2 v2.4.2` |
 | Runtime image | `alpine:3.23.2` |
+| Ookla Speedtest CLI | `1.2.0`, local installation |
 | LibreSpeed CLI | `v1.0.15` |
 | Prometheus | `prom/prometheus:v3.12.0` |
 | Blackbox Exporter | `prom/blackbox-exporter:v0.30.0` |
 | Node Exporter | `prom/node-exporter:v1.13.1` |
 | Grafana | `grafana/grafana:12.4.3` |
 
-The Docker image manifests include Linux ARM64 and AMD64. The Dockerfile cross-compiles the Go service and checks the SHA-256 of the LibreSpeed release archive for the target architecture. The local Compose test runs on Linux ARM64 under Docker Desktop. The AMD64 image builds and the CLI starts under emulation. Native Raspberry Pi routing, sensors and sustained performance require validation on hardware. [LibreSpeed CLI release assets](https://github.com/librespeed/speedtest-cli/releases/expanded_assets/v1.0.15)
+The Docker image manifests include Linux ARM64 and AMD64. The Dockerfile cross-compiles the Go service and checks the SHA-256 of the LibreSpeed release archive for the target architecture. The local Compose test runs on Linux ARM64 under Docker Desktop. The official Ookla binaries can be checked independently of the stack with a network-disabled version check. Native Raspberry Pi routing, sensors and sustained performance require validation on hardware. [Ookla CLI downloads](https://www.speedtest.net/apps/cli) · [LibreSpeed CLI release assets](https://github.com/librespeed/speedtest-cli/releases/expanded_assets/v1.0.15)

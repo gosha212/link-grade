@@ -1,4 +1,6 @@
 .env
 /linkgrade
+/config/ookla/
+/local-config/
 *.test
 .DS_Store

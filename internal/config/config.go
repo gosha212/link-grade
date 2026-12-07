@@ -58,6 +58,9 @@ type Config struct {
 		ServerID       int    `yaml:"server_id"`
 		ServerListURL  string `yaml:"server_list_url"`
 		ServerListFile string `yaml:"server_list_file"`
+		Ookla          struct {
+			AcceptTerms bool `yaml:"accept_terms"`
+		}
 	}
 	Storage struct {
 		Retention string
@@ -78,7 +81,7 @@ func Defaults() Config {
 	c.Measurements.DNS = Timing{30 * time.Second, 5 * time.Second}
 	c.Measurements.HTTP, c.Measurements.TCP = c.Measurements.DNS, c.Measurements.DNS
 	c.Measurements.Host = Timing{15 * time.Second, 5 * time.Second}
-	c.Speed.Provider, c.Speed.Interval, c.Speed.Timeout = "librespeed", time.Hour, 2*time.Minute
+	c.Speed.Provider, c.Speed.Interval, c.Speed.Timeout = "ookla", time.Hour, 2*time.Minute
 	c.Storage.Retention, c.Storage.MaxSize = "30d", "4GB"
 	c.Logging.Level, c.Logging.Format = "info", "json"
 	c.Targets = []Target{
@@ -148,8 +151,8 @@ func (c Config) validate() error {
 			return fmt.Errorf("measurements.%s requires 1ms <= timeout < interval with whole milliseconds", name)
 		}
 	}
-	if c.Speed.Provider != "librespeed" && c.Speed.Provider != "mock" {
-		return errors.New("speed.provider must be librespeed or mock")
+	if c.Speed.Provider != "ookla" && c.Speed.Provider != "librespeed" && c.Speed.Provider != "mock" {
+		return errors.New("speed.provider must be ookla, librespeed or mock")
 	}
 	if c.Speed.Timeout < time.Second || c.Speed.Interval <= c.Speed.Timeout {
 		return errors.New("speed requires 1s <= timeout < interval")
@@ -163,6 +166,9 @@ func (c Config) validate() error {
 	if c.Speed.ServerListFile != "" && (!strings.HasPrefix(c.Speed.ServerListFile, "/config/") ||
 		filepath.Clean(c.Speed.ServerListFile) != c.Speed.ServerListFile) {
 		return errors.New("speed.server_list_file must be a file inside /config")
+	}
+	if c.Speed.Provider == "ookla" && (c.Speed.ServerListFile != "" || c.Speed.ServerListURL != "") {
+		return errors.New("speed.server_list_url and speed.server_list_file are LibreSpeed settings; use speed.server_id for Ookla")
 	}
 	if !boundedQuantity(c.Storage.Retention, retention, map[string]int64{"h": 1, "d": 24, "w": 168, "y": 8760}, int64(math.MaxInt64/time.Hour)) {
 		return errors.New("storage.retention must be a positive number of h, d, w or y within the supported duration range")

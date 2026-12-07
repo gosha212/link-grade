@@ -389,9 +389,9 @@
       "id": 5
     },
     {
-      "title": "Idle speed test jitter",
+      "title": "Speed test jitter",
       "type": "timeseries",
-      "description": "Jitter measured before transfers by the speed test provider.",
+      "description": "Idle jitter and jitter during each transfer phase, as reported by the speed test provider.",
       "datasource": {
         "type": "prometheus",
         "uid": "linkgrade-prometheus"
@@ -431,7 +431,7 @@
       "targets": [
         {
           "expr": "linkgrade_speed_idle_jitter_seconds",
-          "legendFormat": "{{provider}}",
+          "legendFormat": "{{provider}} idle",
           "datasource": {
             "type": "prometheus",
             "uid": "linkgrade-prometheus"
@@ -441,6 +441,19 @@
           "editorMode": "code",
           "format": "time_series",
           "refId": "A"
+        },
+        {
+          "expr": "linkgrade_speed_loaded_jitter_seconds",
+          "legendFormat": "{{provider}} {{direction}} load",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "B"
         }
       ],
       "id": 6
@@ -448,13 +461,13 @@
     {
       "title": "Speed test latency",
       "type": "timeseries",
-      "description": "Idle latency is measured before transfers. Loaded series appear only if a provider emits a loaded measurement.",
+      "description": "Compare idle latency with the interquartile mean measured during download and upload.",
       "datasource": {
         "type": "prometheus",
         "uid": "linkgrade-prometheus"
       },
       "gridPos": {
-        "w": 24,
+        "w": 12,
         "h": 8,
         "x": 0,
         "y": 24
@@ -501,7 +514,7 @@
         },
         {
           "expr": "linkgrade_speed_loaded_latency_seconds",
-          "legendFormat": "{{provider}} loaded",
+          "legendFormat": "{{provider}} {{direction}} load",
           "datasource": {
             "type": "prometheus",
             "uid": "linkgrade-prometheus"
@@ -514,6 +527,63 @@
         }
       ],
       "id": 7
+    },
+    {
+      "title": "Speed test packet loss",
+      "type": "timeseries",
+      "description": "Packet loss reported by the speed test server when supported. Separate from ICMP probe loss.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 24
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "spanNulls": false,
+            "drawStyle": "line"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "linkgrade_speed_packet_loss_ratio",
+          "legendFormat": "{{provider}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": true,
+          "instant": false,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 8
     }
   ]
 }

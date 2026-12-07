@@ -41,9 +41,10 @@ Edit [config/linkgrade.yaml](config/linkgrade.yaml). Omitted fields inherit the 
 | `measurements.icmp` | Interval 2 seconds, timeout 1 second. Applies to the gateway and all ICMP targets. |
 | `measurements.dns`, `.http`, `.tcp` | Interval 30 seconds, timeout 5 seconds. `.http` also controls HTTPS. |
 | `measurements.host` | Interval 15 seconds, timeout 5 seconds. |
-| `speed` | LibreSpeed, one run per 60 minutes, outer timeout 2 minutes, first run after one interval unless `run_on_start: true`. A manual test can run at any time when no test is active. |
-| `speed.server_id` | `0` auto-selects one server. Set a positive ID for repeatable measurements. |
-| `speed.server_list_url`, `speed.server_list_file` | Choose one optional LibreSpeed-format server list. Put local lists in the configuration directory and use a container path such as `/config/servers.json`. |
+| `speed` | Ookla, one run per 60 minutes, timeout 2 minutes. Once configured, the first run follows one interval unless `run_on_start: true`. `librespeed` and `mock` are also supported. |
+| `speed.ookla.accept_terms` | Defaults to `false`. Review the terms and configure the local CLI before opting in. |
+| `speed.server_id` | `0` auto-selects a server. Set a positive ID from the selected provider for repeatable measurements. |
+| `speed.server_list_url`, `speed.server_list_file` | Optional LibreSpeed-only settings. Choose one list source. Put local lists in the configuration directory and use a container path such as `/config/servers.json`. |
 | `storage.retention`, `storage.max_size` | 30 days and 4 GiB of Prometheus retention. Use a positive integer with `h`, `d`, `w` or `y` for time and `MB`, `GB` or `TB` for size. |
 | `logging` | Go service log level `debug`, `info`, `warn` or `error` and format `json` or `text`. The monitoring services use structured JSON logs. |
 | `LINKGRADE_LOG_MAX_SIZE`, `LINKGRADE_LOG_MAX_FILES` | Optional `.env` settings for local Docker log rotation across services. Defaults are `10m` and `3`. |
@@ -72,14 +73,25 @@ docker compose up -d --build --force-recreate
 
 ### Speed tests
 
+Ookla Speedtest CLI is the default provider. Ookla licenses the CLI for personal, non-commercial use on a single personal computer. Review the [CLI license](https://www.speedtest.net/about/eula), [terms](https://www.speedtest.net/about/terms), and [privacy policy](https://www.speedtest.net/about/privacy) before installing and enabling it.
+
+On the monitoring host, fetch the pinned official Linux binary into the configuration directory. Pass the directory as an argument if you use a custom `LINKGRADE_CONFIG_DIR`. The script checks the archive checksum and keeps the binary in your local configuration.
+
 ```sh
+sh scripts/install-ookla.sh
+```
+
+If you accept the terms, set `speed.ookla.accept_terms: true` in your local YAML and recreate the services. Network and host monitoring run while Ookla setup is pending. For a different engine, set `speed.provider: librespeed` or `speed.provider: mock`.
+
+```sh
+docker compose up -d --build --force-recreate
 docker compose exec -T linkgrade linkgrade trigger
 docker compose logs -f linkgrade
 ```
 
-The CLI sends `POST /api/speedtest` to the collector from inside its container. The API returns `202` for an accepted test, `409` during an active test and `503` when speed tests are disabled or the collector is stopping.
+The CLI sends `POST /api/speedtest` to the collector from inside its container. The API returns `202` for an accepted test, `409` during an active test and `503` when speed tests are unavailable or the collector is stopping. Grafana also shows provider readiness.
 
-LibreSpeed performs a latency phase before transfers. Its backend receives the requests needed to measure throughput, and the default server selection uses the public LibreSpeed list. Link Grade disables result telemetry. Set a stable nearby server or a controlled self-hosted backend to reduce server-to-server variation and use `mock` for deterministic, network-free speed tests. [LibreSpeed CLI server list and telemetry settings](https://github.com/librespeed/speedtest-cli/blob/v1.0.15/README.md)
+Ookla reports idle latency and jitter, separate download- and upload-loaded latency and jitter, and packet loss when the server supports it. LibreSpeed uses a pre-transfer latency phase and has result telemetry disabled. Set a stable nearby server to reduce server-to-server variation. Use the mock provider for deterministic, network-free speed tests.
 
 Hourly full tests can consume substantial data. For example, a 100 Mbps download and 20 Mbps upload sustained for 15 seconds per direction would use about 225 MB of payload per test, or about 162 GB over 30 days of hourly tests. Dashboard traffic sums cover successful tests that reported payload and exclude transport overhead and traffic from incomplete tests.
 
@@ -87,18 +99,18 @@ Hourly full tests can consume substantial data. For example, a 100 Mbps download
 
 - **Connection Overview** shows internet reachability, known-state availability, the ISP plan, speed freshness and external ICMP loss/latency.
 - **Speed & Bandwidth** shows successful tests, throughput percentiles per server, performance by UTC hour, failures and speed-test payload traffic.
-- **Latency & Stability** compares gateway and external ICMP probes, shows latency percentiles and distribution, annotates speed tests and exposes provider-reported idle latency and jitter.
+- **Latency & Stability** compares gateway and external ICMP probes, shows latency percentiles and distribution, annotates speed tests and compares idle and loaded latency and jitter. It also shows speed-test packet loss where supported.
 - **Connectivity & Services** covers explicitly configured DNS, HTTP, HTTPS and TCP endpoints, including TLS handshake timing and certificate expiry.
 - **Monitoring System Health** shows host resources, collectors, scrape failures, storage and measurement freshness.
 
-Internet status is **Online** when at least one selected public probe succeeds. **Offline** requires measured failures from every configured public probe and at least two independent probe hosts. **Scrape failed** indicates an incomplete observation with a failed scrape. **No data** covers missing observations and insufficient evidence. Availability uses known states. ICMP loss is the fraction of unsuccessful collected one-echo probes, so it includes hosts that filter or deprioritize ICMP. It is specific to the sampled endpoints. A provider's last successful result stays visible through failures. The freshness display helps identify older results. Temperature and loaded latency require measurement support and have no series when unavailable.
+Internet status is **Online** when at least one selected public probe succeeds. **Offline** requires measured failures from every configured public probe and at least two independent probe hosts. **Scrape failed** indicates an incomplete observation with a failed scrape. **No data** covers missing observations and insufficient evidence. Availability uses known states. ICMP loss is the fraction of unsuccessful collected one-echo probes, so it includes hosts that filter or deprioritize ICMP. It is specific to the sampled endpoints. A provider's last successful result stays visible through failures. The freshness display helps identify older results. Grafana shows optional measurements only when the host or provider supplies them.
 
 ## Raspberry Pi setup and storage
 
 - Use wired Ethernet, a reliable power supply and a 64-bit OS. Install Docker Engine and the Compose plugin for your distribution. [Docker Engine on Debian](https://docs.docker.com/engine/install/debian/)
 - Prefer an SSD for Docker's data directory and its named volumes. With the default 4 GiB Prometheus cap, reserve at least 8 GiB of free storage for the database, WAL, compaction headroom, Grafana, logs and upgrades. Measure actual usage on your target count before raising retention. Prometheus discards older blocks as it reaches retention limits and can transiently use additional disk space. [Prometheus local storage and retention](https://prometheus.io/docs/prometheus/latest/storage/)
 - Use `ip -4 route show default` on the Pi and compare its gateway to `docker compose logs configure`. If the selected route is a VPN or an alternate uplink, set the physical LAN router address in the YAML and recreate services. Verify the gateway responds to ICMP, the real uplink appears in host network throughput and temperatures populate on your Pi.
-- Check sustained CPU, thermals, throughput and disk I/O during a manual LibreSpeed run. Compare to a known-good wired client using the same speed-test server to identify Pi hardware or network bottlenecks.
+- Check sustained CPU, thermals, throughput and disk I/O during a manual speed test. Compare to a known-good wired client using the same server to identify Pi hardware or network bottlenecks.
 
 ### Update and retain history
 
@@ -131,6 +143,6 @@ docker compose config --quiet
 python3 tests/compose-smoke.py
 ```
 
-The smoke test needs Docker, Python 3.10+ and OpenSSL. It uses an isolated Compose project and local ICMP, DNS, HTTP, HTTPS, TCP and LibreSpeed fixtures. It validates PromQL, provisioning, metrics, failure classification and retention across container recreation. It cleans up its own test containers and volumes. Image pulls and builds require access to the pinned registries and dependencies.
+The smoke test needs Docker, Python 3.10+ and OpenSSL. It uses an isolated Compose project, local ICMP, DNS, HTTP, HTTPS, TCP and LibreSpeed fixtures, and a stand-in executable that emits Ookla JSON. It validates PromQL, provisioning, metrics, failure classification and retention across container recreation. It cleans up its own test containers and volumes. Image pulls and builds require access to the pinned registries and dependencies.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for metric semantics and [ROADMAP.md](ROADMAP.md) for planned work.

@@ -47,21 +47,26 @@ func (r *Runner) WriteMetrics(w io.Writer) {
 	}
 	m := s.LastSuccess
 	gauge(w, "last_success_timestamp_seconds", "Completion time of the last successful speed test.", labels, unixSeconds(m.Finished))
-	serverLabels := labels + `,server="` + labelValue(m.Server) + `",server_url="` + labelValue(m.ServerURL) + `"`
+	serverLabels := fmt.Sprintf(`%s,server="%s",server_url="%s",server_id="%s",server_address="%s"`,
+		labels, labelValue(m.Server), labelValue(m.ServerURL), labelValue(m.ServerID), labelValue(m.ServerAddress))
 	gauge(w, "server_info", "Provider and server for the last successful test.", serverLabels, 1)
 	fmt.Fprintln(w, "# TYPE linkgrade_speed_sample_timestamp_seconds gauge")
 	fmt.Fprintf(w, "linkgrade_speed_sample_timestamp_seconds{%s} %.3f %d\n",
 		serverLabels, unixSeconds(m.Finished), m.Finished.UnixMilli())
-	for _, metric := range []string{"bits_per_second", "sample_bits_per_second", "hourly_sample_bits_per_second", "sample_payload_bytes"} {
+	for _, metric := range []string{
+		"bits_per_second", "sample_bits_per_second", "hourly_sample_bits_per_second", "sample_payload_bytes",
+		"loaded_latency_seconds", "loaded_jitter_seconds",
+	} {
 		fmt.Fprintf(w, "# TYPE linkgrade_speed_%s gauge\n", metric)
 	}
 	for _, direction := range []struct {
 		name  string
 		rate  float64
 		bytes *uint64
+		load  Load
 	}{
-		{"download", m.DownloadBPS, m.ReceivedBytes},
-		{"upload", m.UploadBPS, m.SentBytes},
+		{"download", m.DownloadBPS, m.ReceivedBytes, m.DownloadLoad},
+		{"upload", m.UploadBPS, m.SentBytes, m.UploadLoad},
 	} {
 		fmt.Fprintf(w, "linkgrade_speed_bits_per_second{%s,direction=%q} %g\n", labels, direction.name, direction.rate)
 		fmt.Fprintf(w, "linkgrade_speed_sample_bits_per_second{%s,direction=%q} %g %d\n",
@@ -72,15 +77,21 @@ func (r *Runner) WriteMetrics(w io.Writer) {
 			fmt.Fprintf(w, "linkgrade_speed_sample_payload_bytes{%s,direction=%q} %d %d\n",
 				serverLabels, direction.name, *direction.bytes, m.Finished.UnixMilli())
 		}
+		if v := direction.load.LatencySeconds; v != nil {
+			fmt.Fprintf(w, "linkgrade_speed_loaded_latency_seconds{%s,direction=%q} %g\n", labels, direction.name, *v)
+		}
+		if v := direction.load.JitterSeconds; v != nil {
+			fmt.Fprintf(w, "linkgrade_speed_loaded_jitter_seconds{%s,direction=%q} %g\n", labels, direction.name, *v)
+		}
 	}
 	if m.PingSeconds != nil {
 		gauge(w, "idle_latency_seconds", "Pre-transfer speed test server latency.", labels, *m.PingSeconds)
 	}
-	if m.LoadedSeconds != nil {
-		gauge(w, "loaded_latency_seconds", "Speed test server latency under transfer load.", labels, *m.LoadedSeconds)
-	}
 	if m.JitterSeconds != nil {
 		gauge(w, "idle_jitter_seconds", "Pre-transfer speed test server jitter.", labels, *m.JitterSeconds)
+	}
+	if m.PacketLoss != nil {
+		gauge(w, "packet_loss_ratio", "Packet loss reported by the speed test server as a fraction.", labels, *m.PacketLoss)
 	}
 }
 

@@ -20,13 +20,15 @@ measurements:
   host: {interval: 15s, timeout: 5s}
 
 speed:
-  provider: librespeed # librespeed or mock
+  provider: ookla # ookla, librespeed or mock
   interval: 60m
   timeout: 2m
   run_on_start: false
-  server_id: 0 # Auto-select one server, or use a positive LibreSpeed ID.
-  server_list_url: "" # Optional LibreSpeed JSON list URL.
-  server_list_file: "" # Optional file inside /config, e.g. /config/servers.json.
+  server_id: 0 # Auto-select, or use a positive ID from the selected provider.
+  ookla:
+    accept_terms: false # Review Ookla's terms in README.md before opting in.
+  server_list_url: "" # LibreSpeed only. Optional JSON list URL.
+  server_list_file: "" # LibreSpeed only. Optional file inside /config.
 
 storage:
   retention: 30d

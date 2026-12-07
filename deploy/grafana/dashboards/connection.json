@@ -238,7 +238,7 @@
       },
       "targets": [
         {
-          "expr": "linkgrade_speed_bits_per_second{direction=\"download\"} or on(direction) (last_over_time(linkgrade_speed_sample_bits_per_second{direction=\"download\"}[$__range]) and on(provider,server,server_url) topk(1, max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range])))",
+          "expr": "linkgrade_speed_bits_per_second{direction=\"download\"} or on(direction) (last_over_time(linkgrade_speed_sample_bits_per_second{direction=\"download\"}[$__range]) and on(provider,server,server_url,server_id,server_address) topk(1, max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range])))",
           "legendFormat": "Measured",
           "datasource": {
             "type": "prometheus",
@@ -305,7 +305,7 @@
       },
       "targets": [
         {
-          "expr": "linkgrade_speed_bits_per_second{direction=\"upload\"} or on(direction) (last_over_time(linkgrade_speed_sample_bits_per_second{direction=\"upload\"}[$__range]) and on(provider,server,server_url) topk(1, max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range])))",
+          "expr": "linkgrade_speed_bits_per_second{direction=\"upload\"} or on(direction) (last_over_time(linkgrade_speed_sample_bits_per_second{direction=\"upload\"}[$__range]) and on(provider,server,server_url,server_id,server_address) topk(1, max_over_time(linkgrade_speed_sample_timestamp_seconds[$__range])))",
           "legendFormat": "Measured",
           "datasource": {
             "type": "prometheus",

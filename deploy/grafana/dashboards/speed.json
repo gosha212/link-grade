@@ -704,6 +704,8 @@
               "Value #A": "Throughput",
               "provider": "Provider",
               "server": "Server",
+              "server_id": "Server ID",
+              "server_address": "Server address",
               "server_url": "Server URL",
               "direction": "Direction"
             }

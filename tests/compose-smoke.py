@@ -67,6 +67,21 @@ def main(temp):
     def values(expr):
         return [float(item["value"][1]) for item in prom("query", query=expr)["result"]]
 
+    def configure_speed(settings):
+        path = config_dir / "linkgrade.yaml"
+        before, _, rest = path.read_text().partition("\nspeed:\n")
+        _, _, after = rest.partition("\nstorage:\n")
+        path.write_text(before + "\nspeed:\n" + settings + "\nstorage:\n" + after)
+        compose("up", "-d", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "45", "linkgrade")
+
+    def rejected_trigger(message):
+        try:
+            compose("exec", "-T", "linkgrade", "linkgrade", "trigger", capture=True)
+        except subprocess.CalledProcessError as err:
+            assert message in err.stderr, err.stderr
+        else:
+            raise AssertionError(f"speed test was accepted, expected {message}")
+
     def grafana_api(path, method="GET", data=None):
         port = compose("port", "grafana", "3000", capture=True).strip().split(":")[-1]
         req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method,
@@ -144,17 +159,9 @@ def main(temp):
         assert_close(values(f"count_over_time({download}[5m])"), 1, "speed history after recreation")
         assert grafana_api("/api/org/preferences")["homeDashboardUID"] == "linkgrade-speed"
 
-        path = config_dir / "linkgrade.yaml"
-        path.write_text(path.read_text().replace("provider: mock", "provider: librespeed")
-                        .replace("timeout: 5s\nstorage:", "timeout: 1m\n  server_id: 1\n  server_list_file: /config/servers.json\nstorage:"))
-        compose("up", "-d", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "45", "linkgrade")
+        configure_speed("  provider: librespeed\n  timeout: 1m\n  server_id: 1\n  server_list_file: /config/servers.json")
         compose("exec", "-T", "linkgrade", "linkgrade", "trigger")
-        try:
-            compose("exec", "-T", "linkgrade", "linkgrade", "trigger", capture=True)
-        except subprocess.CalledProcessError as err:
-            assert "409 Conflict" in err.stderr, err.stderr
-        else:
-            raise AssertionError("concurrent speed test was accepted")
+        rejected_trigger("409 Conflict")
         wait_for("LibreSpeed measurement from the local fixture",
                  lambda: values('linkgrade_speed_last_attempt_success{provider="librespeed"}') == [1], timeout=70)
         assert_close(values('linkgrade_speed_server_info{provider="librespeed",server="Local fixture"}'), 1, "LibreSpeed server identity")
@@ -162,6 +169,36 @@ def main(temp):
             for metric, minimum in (("bits_per_second", 1e6), ("transferred_bytes_total", 0)):
                 result = values(f'linkgrade_speed_{metric}{{provider="librespeed",direction="{direction}"}}')
                 assert len(result) == 1 and result[0] > minimum, (direction, metric, result)
+
+        ookla_path = config_dir / "ookla" / "speedtest"
+        ookla_path.parent.mkdir(mode=0o755)
+        ookla_path.write_text("""#!/bin/sh
+set -eu
+test "$*" = "--accept-license --accept-gdpr --format=json --progress=no --server-id=41337"
+sleep 3
+cat /config/ookla-result.json
+""")
+        ookla_path.chmod(0o755)
+        shutil.copyfile(ROOT / "internal/speed/testdata/ookla-v1.2.0.json", config_dir / "ookla-result.json")
+        config = "  provider: ookla\n  timeout: 10s\n  server_id: 41337\n  ookla: {accept_terms: %s}"
+        configure_speed(config % "false")
+        rejected_trigger("operator opt-in")
+        wait_for("Ookla unconfigured metric", lambda: values('linkgrade_speed_ready{provider="ookla"}') == [0])
+        configure_speed(config % "true")
+        wait_for("Ookla readiness", lambda: values('linkgrade_speed_ready{provider="ookla"}') == [1])
+        compose("exec", "-T", "linkgrade", "linkgrade", "trigger")
+        rejected_trigger("409 Conflict")
+        wait_for("Ookla fixture result", lambda: values('linkgrade_speed_last_attempt_success{provider="ookla"}') == [1])
+        for metric, expected in (
+            ('bits_per_second{provider="ookla",direction="download"}', 100e6),
+            ('transferred_bytes_total{provider="ookla",direction="upload"}', 5e6),
+            ('packet_loss_ratio{provider="ookla"}', .0125),
+            ('loaded_latency_seconds{provider="ookla",direction="download"}', .0245),
+            ('loaded_latency_seconds{provider="ookla",direction="upload"}', .083),
+            ('loaded_jitter_seconds{provider="ookla",direction="upload"}', .007),
+            ('server_info{provider="ookla",server_id="41337",server_address="speed.example.test:8080"}', 1),
+        ):
+            assert_close(values("linkgrade_speed_" + metric), expected, metric)
         print("Compose smoke test passed for all five dashboards, local probes, speed tests and data persistence.")
     except (AssertionError, subprocess.CalledProcessError, urllib.error.URLError):
         compose("ps", "-a")

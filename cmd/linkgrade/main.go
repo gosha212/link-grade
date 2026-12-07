@@ -101,15 +101,30 @@ func serve(parent context.Context, address, hostProc string, c config.Config, lo
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	var runner *speed.Runner
+	unavailable := "speed tests are disabled"
 	scheduled := make(chan struct{})
 	if c.Features.Speed {
-		var provider speed.Provider = speed.LibreSpeed{
-			ServerID: c.Speed.ServerID, ServerListURL: c.Speed.ServerListURL, ServerListFile: c.Speed.ServerListFile,
-		}
-		if c.Speed.Provider == "mock" {
+		var provider speed.Provider
+		var err error
+		switch c.Speed.Provider {
+		case "mock":
 			provider = speed.Mock{}
+		case "librespeed":
+			provider = speed.LibreSpeed{
+				ServerID: c.Speed.ServerID, ServerListURL: c.Speed.ServerListURL, ServerListFile: c.Speed.ServerListFile,
+			}
+		case "ookla":
+			provider, err = speed.NewOokla(c.Speed.ServerID, c.Speed.Ookla.AcceptTerms)
 		}
-		runner = speed.NewRunner(provider, c.Speed.Timeout, log)
+		if err != nil {
+			unavailable = err.Error()
+			log.Warn("speed provider unavailable", "provider", c.Speed.Provider, "error", err)
+		}
+		if provider != nil {
+			runner = speed.NewRunner(provider, c.Speed.Timeout, log)
+		}
+	}
+	if runner != nil {
 		go func() {
 			defer close(scheduled)
 			runner.Schedule(ctx, c.Speed.Interval, c.Speed.RunOnStart)
@@ -124,7 +139,7 @@ func serve(parent context.Context, address, hostProc string, c config.Config, lo
 	})
 	mux.HandleFunc("POST /api/speedtest", func(w http.ResponseWriter, _ *http.Request) {
 		if runner == nil {
-			http.Error(w, "speed tests are disabled", http.StatusServiceUnavailable)
+			http.Error(w, unavailable, http.StatusServiceUnavailable)
 			return
 		}
 		if err := runner.Trigger(ctx, "manual"); err != nil {
@@ -151,6 +166,8 @@ func serve(parent context.Context, address, hostProc string, c config.Config, lo
 			}
 		}
 		fmt.Fprintf(w, "# TYPE linkgrade_speed_enabled gauge\nlinkgrade_speed_enabled %d\n", metricBool(c.Features.Speed))
+		fmt.Fprintf(w, "# TYPE linkgrade_speed_ready gauge\nlinkgrade_speed_ready{provider=%q} %d\n",
+			c.Speed.Provider, metricBool(runner != nil))
 		if runner != nil {
 			fmt.Fprintf(w, "# TYPE linkgrade_speed_freshness_limit_seconds gauge\nlinkgrade_speed_freshness_limit_seconds %g\n",
 				(c.Speed.Interval + c.Speed.Timeout).Seconds())

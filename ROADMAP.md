@@ -7,8 +7,7 @@
 
 ## Measurement development
 
-- Add Ookla and iPerf3 providers while preserving the existing measurement units and missing-data semantics.
-- Add loaded latency where the provider exposes it.
+- Add an iPerf3 provider while preserving the existing measurement units and missing-data semantics.
 - Evaluate adaptive speed test scheduling, a quality grading engine and automated root cause analysis.
 
 ## Operations and product development

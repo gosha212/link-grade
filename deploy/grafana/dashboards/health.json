@@ -803,6 +803,96 @@
         }
       ],
       "id": 10
+    },
+    {
+      "title": "Speed test provider",
+      "type": "stat",
+      "description": "Provider readiness. For Ookla, check the local binary and opt-in in the configuration.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "linkgrade-prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 4,
+        "x": 0,
+        "y": 37
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "graphMode": "none",
+        "textMode": "auto",
+        "colorMode": "value",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Unavailable",
+                  "color": "orange"
+                },
+                "1": {
+                  "text": "Ready",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              },
+              {
+                "value": -1,
+                "color": "orange"
+              },
+              {
+                "value": 0,
+                "color": "red"
+              },
+              {
+                "value": 1,
+                "color": "green"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "linkgrade_speed_ready",
+          "legendFormat": "{{provider}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "linkgrade-prometheus"
+          },
+          "range": false,
+          "instant": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "refId": "A"
+        }
+      ],
+      "id": 11
     }
   ]
 }

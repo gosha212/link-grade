@@ -21,12 +21,21 @@ type Result struct {
 	DownloadBPS   float64
 	UploadBPS     float64
 	PingSeconds   *float64
-	LoadedSeconds *float64
 	JitterSeconds *float64
+	DownloadLoad  Load
+	UploadLoad    Load
+	PacketLoss    *float64
 	ReceivedBytes *uint64
 	SentBytes     *uint64
 	Server        string
+	ServerID      string
+	ServerAddress string
 	ServerURL     string
+}
+
+type Load struct {
+	LatencySeconds *float64
+	JitterSeconds  *float64
 }
 
 type LibreSpeed struct {
@@ -38,7 +47,10 @@ type LibreSpeed struct {
 func (LibreSpeed) Name() string { return "librespeed" }
 
 func (p LibreSpeed) Measure(ctx context.Context) (Result, error) {
-	args := []string{"--json", "--telemetry-level", "disabled", "--secure", "--no-icmp"}
+	args := []string{"--json", "--telemetry-level", "disabled", "--no-icmp"}
+	if p.ServerListFile == "" && p.ServerListURL == "" {
+		args = append(args, "--secure")
+	}
 	if p.ServerID > 0 {
 		args = append(args, "--server", strconv.Itoa(p.ServerID))
 	}
@@ -48,18 +60,26 @@ func (p LibreSpeed) Measure(ctx context.Context) (Result, error) {
 	if p.ServerListFile != "" {
 		args = append(args, "--local-json", p.ServerListFile)
 	}
-	output, err := exec.CommandContext(ctx, "librespeed-cli", args...).Output()
+	output, err := runCLI(ctx, "librespeed-cli", exec.CommandContext(ctx, "librespeed-cli", args...))
+	if err != nil {
+		return Result{}, err
+	}
+	return parseLibreSpeed(output)
+}
+
+func runCLI(ctx context.Context, name string, cmd *exec.Cmd) ([]byte, error) {
+	output, err := cmd.Output()
 	if ctx.Err() != nil {
-		return Result{}, ctx.Err()
+		return nil, ctx.Err()
 	}
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
-			return Result{}, fmt.Errorf("librespeed-cli: %w: %s", err, strings.TrimSpace(string(exitErr.Stderr)))
+			return nil, fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(exitErr.Stderr)))
 		}
-		return Result{}, fmt.Errorf("librespeed-cli: %w", err)
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	return parseLibreSpeed(output)
+	return output, nil
 }
 
 func parseLibreSpeed(raw []byte) (Result, error) {
