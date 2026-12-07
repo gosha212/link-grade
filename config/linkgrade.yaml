@@ -21,9 +21,9 @@ measurements:
 
 speed:
   provider: ookla # ookla, librespeed or mock
-  interval: 60m
+  interval: 10m
   timeout: 2m
-  run_on_start: false
+  run_on_start: true
   server_id: 0 # Auto-select, or use a positive ID from the selected provider.
   ookla:
     accept_terms: false # Review Ookla's terms in README.md before opting in.
