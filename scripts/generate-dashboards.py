@@ -61,11 +61,21 @@ def series(title, unit, desc, *targets, width=12):
     return panel(title, "timeseries", unit, desc, *targets, width=width)
 
 
-def show_samples(model):
+def show_samples(model, *, connect=False):
+    if connect:
+        style = {"id": "custom.spanNulls", "value": True}
+    else:
+        style = {"id": "custom.lineWidth", "value": 0}
     model["fieldConfig"]["overrides"].append({
         "matcher": {"id": "byFrameRefID", "options": "A"},
-        "properties": [{"id": "custom.lineWidth", "value": 0}, {"id": "custom.showPoints", "value": "always"}],
+        "properties": [style, {"id": "custom.showPoints", "value": "always"}],
     })
+    return model
+
+
+def packet_loss_series(title, desc, target):
+    model = series(title, "percentunit", desc, target)
+    model["fieldConfig"]["defaults"].update(min=0, max=1)
     return model
 
 
@@ -100,7 +110,7 @@ def variable(name, label, metric, key):
     }
 
 
-def dashboard(key, description, panels, variables=(), *, annotations=(), period="now-24h"):
+def dashboard(key, description, panels, variables=(), *, period="now-24h"):
     x, y, row_h = 0, 0, 0
     for i, model in enumerate(panels, 1):
         grid = model["gridPos"]
@@ -118,7 +128,7 @@ def dashboard(key, description, panels, variables=(), *, annotations=(), period=
             {"title": title, "type": "link", "url": f"/d/linkgrade-{other}", "keepTime": True}
             for other, title in DASHBOARDS if other != key
         ],
-        "annotations": {"list": list(annotations)}, "templating": {"list": list(variables)}, "panels": panels,
+        "annotations": {"list": []}, "templating": {"list": list(variables)}, "panels": panels,
     }
 
 
@@ -172,16 +182,16 @@ def connection():
         *speed_stats,
         status(panel("Connection timeline", "state-timeline", "none", "Recorded connection state. Gaps can occur while Prometheus is stopped.",
                      query(FRESH_STATUS, "Internet"), width=24, height=5)),
-        show_samples(series("Throughput vs ISP plan", "bps", "Each point is a historical speed test labeled with its provider. Reference lines represent the configured ISP plan.",
+        show_samples(series("Throughput vs ISP plan", "bps", "Lines connect consecutive measurements for each direction, provider and server. Reference lines represent the configured ISP plan.",
                             query(f"{SAMPLE}[$__range]", "{{direction}} · {{provider}} · {{server}}", instant=True),
-                            query(EXPECTED, "{{direction}} plan"), width=16)),
+                            query(EXPECTED, "{{direction}} plan"), width=16), connect=True),
         stat("Latest successful speed test age", "s", "Age since the configured provider's last successful test in view. The collector uses the interval plus timeout as the freshness limit.",
              query(FRESHNESS, "Age", instant=True),
              query("linkgrade_speed_freshness_limit_seconds", "Freshness limit", instant=True), width=8),
         series("External ICMP round-trip time", "s", "Round-trip time for successful public ICMP probes.",
                query(measured_rtt('role="internet"'), "{{instance}}")),
-        series("External ICMP packet loss", "percentunit", "Failed one-packet probes as a fraction of collected results. Missing scrapes are excluded.",
-               query(loss('role="internet"'), "{{instance}}")),
+        packet_loss_series("External ICMP packet loss", "Failed one-packet probes as a fraction of collected results. Missing scrapes are excluded.",
+                           query(loss('role="internet"'), "{{instance}}")),
     ])
 
 
@@ -239,21 +249,13 @@ def speed():
 
 def latency():
     measured = measured_rtt(TARGET)
-    speed_annotation = {
-        "name": "Speed tests", "datasource": SOURCE, "enable": True, "hide": False,
-        "iconColor": "#9980ff", "titleFormat": "Speed test completed", "tagKeys": "provider",
-        "target": {
-            "expr": f'count_over_time({EVENT}{{outcome="success"}}[$__interval]) > 0',
-            "interval": "5s", "range": True, "instant": False, "refId": "A",
-        },
-    }
     return dashboard("latency", "Round-trip latency, loss and speed test context.", [
         series("ICMP round-trip time", "s", "Successful echo reply round-trip time by target.",
                query(measured, "{{instance}}")),
         series("Gateway vs public ICMP", "s", "Compare the LAN router with external reachability targets.",
                query(measured_rtt(TARGET, 'role=~"gateway|internet"'), "{{role}} · {{instance}}")),
-        series("Probe packet loss", "percentunit", "Fraction of collected ICMP probes that failed in the rolling interval. Each probe sends one echo request.",
-               query(loss(TARGET), "{{instance}}")),
+        packet_loss_series("Probe packet loss", "Fraction of collected ICMP probes that failed in the rolling interval. Each probe sends one echo request.",
+                           query(loss(TARGET), "{{instance}}")),
         series("Latency percentiles", "s", "Rolling p50, p95 and p99 across successful samples only.",
                *[query(f"quantile_over_time({p}, ({measured})[$__rate_interval:2s])", "{{instance}} " + f"p{p * 100:.0f}")
                  for p in (0.5, 0.95, 0.99)]),
@@ -265,9 +267,9 @@ def latency():
         series("Speed test latency", "s", "Compare idle latency with the interquartile mean measured during download and upload.",
                query("linkgrade_speed_idle_latency_seconds", "{{provider}} idle"),
                query("linkgrade_speed_loaded_latency_seconds", "{{provider}} {{direction}} load")),
-        series("Speed test packet loss", "percentunit", "Packet loss reported by the speed test server when supported. Separate from ICMP probe loss.",
-               query("linkgrade_speed_packet_loss_ratio", "{{provider}}")),
-    ], [variable("target", "ICMP target", 'up{probe_type="icmp"}', "instance")], annotations=[speed_annotation], period="now-6h")
+        packet_loss_series("Speed test packet loss", "Packet loss reported by the speed test server when supported.",
+                           query("linkgrade_speed_packet_loss_ratio", "{{provider}}")),
+    ], [variable("target", "ICMP target", 'up{probe_type="icmp"}', "instance")], period="now-6h")
 
 
 def services():

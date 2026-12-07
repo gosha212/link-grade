@@ -105,7 +105,7 @@ Hourly full tests can consume substantial data. For example, a 100 Mbps download
 
 - **Connection Overview** shows internet reachability, known-state availability, the ISP plan, speed freshness and external ICMP loss/latency.
 - **Speed & Bandwidth** shows successful tests, throughput percentiles per server, performance by UTC hour, failures and speed-test payload traffic.
-- **Latency & Stability** compares gateway and external ICMP probes, shows latency percentiles and distribution, annotates speed tests and compares idle and loaded latency and jitter. It also shows speed-test packet loss where supported.
+- **Latency & Stability** compares gateway and external ICMP probes, shows latency percentiles and distribution, and compares idle and loaded latency and jitter. It also shows speed-test packet loss where supported.
 - **Connectivity & Services** covers explicitly configured DNS, HTTP, HTTPS and TCP endpoints, including TLS handshake timing and certificate expiry.
 - **Monitoring System Health** shows host resources, collectors, scrape failures, storage and measurement freshness.
 

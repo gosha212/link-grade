@@ -400,7 +400,7 @@
     {
       "title": "Throughput vs ISP plan",
       "type": "timeseries",
-      "description": "Each point is a historical speed test labeled with its provider. Reference lines represent the configured ISP plan.",
+      "description": "Lines connect consecutive measurements for each direction, provider and server. Reference lines represent the configured ISP plan.",
       "datasource": {
         "type": "prometheus",
         "uid": "linkgrade-prometheus"
@@ -443,8 +443,8 @@
             },
             "properties": [
               {
-                "id": "custom.lineWidth",
-                "value": 0
+                "id": "custom.spanNulls",
+                "value": true
               },
               {
                 "id": "custom.showPoints",
@@ -644,7 +644,9 @@
             "lineWidth": 2,
             "spanNulls": false,
             "drawStyle": "line"
-          }
+          },
+          "min": 0,
+          "max": 1
         },
         "overrides": []
       },

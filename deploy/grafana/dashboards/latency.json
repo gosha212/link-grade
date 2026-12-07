@@ -41,27 +41,7 @@
     }
   ],
   "annotations": {
-    "list": [
-      {
-        "name": "Speed tests",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "linkgrade-prometheus"
-        },
-        "enable": true,
-        "hide": false,
-        "iconColor": "#9980ff",
-        "titleFormat": "Speed test completed",
-        "tagKeys": "provider",
-        "target": {
-          "expr": "count_over_time(linkgrade_speed_attempt_event{outcome=\"success\"}[$__interval]) > 0",
-          "interval": "5s",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        }
-      }
-    ]
+    "list": []
   },
   "templating": {
     "list": [
@@ -242,7 +222,9 @@
             "lineWidth": 2,
             "spanNulls": false,
             "drawStyle": "line"
-          }
+          },
+          "min": 0,
+          "max": 1
         },
         "overrides": []
       },
@@ -531,7 +513,7 @@
     {
       "title": "Speed test packet loss",
       "type": "timeseries",
-      "description": "Packet loss reported by the speed test server when supported. Separate from ICMP probe loss.",
+      "description": "Packet loss reported by the speed test server when supported.",
       "datasource": {
         "type": "prometheus",
         "uid": "linkgrade-prometheus"
@@ -564,7 +546,9 @@
             "lineWidth": 2,
             "spanNulls": false,
             "drawStyle": "line"
-          }
+          },
+          "min": 0,
+          "max": 1
         },
         "overrides": []
       },
